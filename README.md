@@ -1,11 +1,18 @@
-# 팀버랜드 역사
+# 팀버랜드의 역사
 
-팀버랜드(Timberland) 브랜드의 역사를 A4 1페이지 분량으로 정리한 마크다운 문서입니다.
+팀버랜드(Timberland) 브랜드 역사를 A4 1페이지 분량으로 정리한 웹 문서입니다.
 
 ## 문서
 
-- [`timberland-history.md`](./timberland-history.md) — 창업부터 현재까지의 간략한 연대별 개요
+- [`timberland-history.md`](./timberland-history.md) — 마크다운 원문
+- [`web/`](./web/) — 같은 내용을 보여주는 Vite 웹 앱
 
-## 보는 방법
+## 로컬 실행
 
-마크다운 뷰어나 GitHub/Origin에서 `timberland-history.md`를 열면 됩니다. 인쇄 시 A4 한 장 분량입니다.
+```bash
+cd web
+npm install
+npm run dev
+```
+
+브라우저에서 `http://127.0.0.1:4317` 을 엽니다.
