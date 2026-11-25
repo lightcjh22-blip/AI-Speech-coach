@@ -415,6 +415,7 @@ body {
 
 .msg--user {
   align-self: flex-end;
+  width: min(300px, 92%);
 }
 
 .msg__label {
@@ -456,9 +457,9 @@ body {
 .msg audio {
   display: block;
   width: 100%;
-  max-width: 280px;
+  min-width: 220px;
+  max-width: 100%;
   margin-top: 0.55rem;
-  height: 36px;
 }
 
 .msg__clip-note {

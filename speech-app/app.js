@@ -322,7 +322,7 @@
          <p class="msg__clip-note">${escapeHtml(fb.clipLabel)}</p>
          <audio controls preload="metadata" src="${clipUrl}"></audio>
          <p class="msg__script">다음 대사 「${escapeHtml(nextScript)}」</p>
-         <p style="margin:0.55rem 0 0;color:var(--text-muted);font-size:0.85rem;">(목 피드백 — 실제 STT/분석은 아직 연결되지 않았습니다)</p>`,
+         <p style="margin:0.55rem 0 0;color:var(--text-muted);font-size:0.85rem;">(모의 피드백 — 실제 STT/분석은 아직 연결되지 않았습니다)</p>`,
         "AI 코치 · 피드백"
       );
       setStatus("피드백이 도착했습니다. 다시 녹음해 보세요.");
