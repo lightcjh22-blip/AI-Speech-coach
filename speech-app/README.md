@@ -1,48 +1,65 @@
 # 취업 준비 스피치? 집에서 공짜로!
 
-채팅형 AI 스피치 코치 **정적 HTML 뼈대**입니다.  
-프로필 → 대사 → 인앱 녹음 → 채팅 재생 → 목(mock) 피드백 + 구간 클립 UI까지 확인할 수 있습니다.
+채팅형 AI 스피치 코치 — 프로필 → 대사 → 인앱 녹음/업로드 → **STT → LLM 피드백 → (선택) ffmpeg 구간 클립** → 세션 이력.
 
-실제 STT / LLM / ffmpeg 분석은 포함하지 않습니다.
+`OPENAI_API_KEY`가 없으면 **모의(fallback) 모드**로 전체 파이프라인이 동작합니다. 키가 있으면 Whisper STT + Chat Completions로 전환됩니다. 커스텀 DL 학습은 하지 않고, JSON 이력으로 이전 습관을 프롬프트에 누적합니다.
 
-## 열기
-
-로컬에서 **HTTP 서버**로 여는 것을 권장합니다 (`file://`보다 마이크·모듈 동작이 안정적).
+## 실행
 
 ```bash
 cd speech-app
-
-# Node
-npx --yes serve .
-
-# 또는 Python
-python3 -m http.server 8080
+npm install
+npm start
 ```
 
-브라우저에서 표시된 주소(예: `http://localhost:3000` 또는 `http://localhost:8080`)로 접속하세요.
+브라우저: [http://127.0.0.1:8787](http://127.0.0.1:8787)
 
-## 마이크(녹음) 참고
+개발 시 자동 재시작: `npm run dev`
 
-- `getUserMedia` / `MediaRecorder`는 **Secure Context**에서만 동작합니다.
-- **HTTPS** 또는 **`http://localhost`** / `http://127.0.0.1` 에서 테스트하세요.
-- 첫 녹음 시 브라우저가 마이크 권한을 묻습니다. 거부하면 **파일 업로드** 폴백을 쓰세요.
-- Chrome 권장. iOS Safari는 코덱·권한 제약이 있을 수 있습니다(골격 단계).
+## 환경 변수
 
-## 화면 흐름
+| 변수 | 필수 | 설명 |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | 아니오 | 설정 시 Whisper STT + LLM 피드백. 없으면 mock/fallback |
+| `OPENAI_CHAT_MODEL` | 아니오 | 기본 `gpt-4o-mini` |
+| `SPEECH_STT_PROVIDER` | 아니오 | 기본 `openai` (교체 지점: `lib/providers.js`) |
+| `SPEECH_LLM_PROVIDER` | 아니오 | 기본 `openai` |
+| `PORT` | 아니오 | 기본 `8787` |
+| `SPEECH_DATA_DIR` | 아니오 | 세션 JSON 저장 경로 (기본 `./data`) |
 
-1. **온보딩**: 나이, 목표 직군, 상황(면접/발표)
-2. **채팅**: AI가 연습 대사 제시
-3. **하단 바**: 녹음 / 보내기 / 음성 파일 업로드
-4. **보내기 후**: 목 피드백 문장 + 「피드백 구간 클립」 `<audio>` (동일 blob 또는 무음 자리표시)
+클립 생성에는 서버에 **ffmpeg**가 PATH에 있어야 합니다.
 
-## 파일
+## API 요약
 
-| 파일 | 역할 |
+| 경로 | 역할 |
 | --- | --- |
-| `index.html` | 온보딩 + 채팅 마크업 |
-| `styles.css` | 모바일 친화 레이아웃·브랜드 분위기 |
-| `app.js` | MediaRecorder 스텁, mock 피드백 |
+| `GET /api/health` | 프로바이더/키 상태 |
+| `POST /api/session/start` | 프로필 저장, 첫 대사, `userId` |
+| `POST /api/analyze` | `multipart`: `audio` + `userId` + `script` → 전사·피드백·클립 |
+| `GET /api/history/:userId` | 누적 턴/습관 요약 |
+| `GET /api/clips/:filename` | 잘린 mp3 |
 
-## 다음 단계 (미구현)
+## 구조
 
-- 서버 업로드 · STT · 규칙/LLM 피드백 · ffmpeg 구간 trim
+```
+speech-app/
+  server.js           # Express: static + API
+  app.js / index.html # 채팅 UI
+  lib/
+    providers.js      # STT/LLM 스왑 파사드
+    stt.js            # Whisper API 또는 mock transcript
+    coach.js          # LLM JSON 피드백 또는 mock
+    clips.js          # ffmpeg trim
+    store.js          # JSON 세션 이력
+    scripts.js        # 상황별 대사 풀
+  data/               # gitignored — uploads/clips/store.json
+```
+
+## 프로바이더 교체
+
+`lib/providers.js`에서 `SPEECH_STT_PROVIDER` / `SPEECH_LLM_PROVIDER` 분기만 추가하면 됩니다. 반환 형태는 `stt.js` / `coach.js`와 동일하게 맞추세요.
+
+## 마이크
+
+- Secure Context 필요: **HTTPS** 또는 **localhost**
+- iOS는 코덱·권한 편차 → 파일 업로드 폴백 제공

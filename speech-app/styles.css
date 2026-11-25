@@ -382,6 +382,38 @@ body {
   color: var(--text-muted);
 }
 
+.chat-header__mode {
+  display: inline-block;
+  margin: 0.4rem 0 0;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent-ink);
+  background: rgba(232, 197, 71, 0.85);
+  border-radius: 6px;
+}
+
+.chat-header__mode[data-mode="live"] {
+  background: rgba(86, 200, 160, 0.9);
+  color: #062018;
+}
+
+.chat-header__mode[data-mode="partial"] {
+  background: rgba(232, 197, 71, 0.75);
+}
+
+.chat-header__mode[data-mode="fallback"] {
+  background: rgba(155, 181, 171, 0.35);
+  color: var(--text);
+}
+
+.msg__pending {
+  margin: 0;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
 .messages {
   flex: 1;
   overflow-y: auto;
