@@ -4,11 +4,24 @@
  * Keep this under app/api so the platform deploys Next serverless functions.
  */
 
+import { ensureAihubIndexFromBundle } from "../../../lib/aihubInterview.js";
+import {
+  resolveAihubBundlePath,
+  resolveFfmpegStaticPath,
+} from "../../../lib/bundlePaths.js";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const preferredRegion = "iad1";
 
+// Static imports above force output file tracing to keep the tarball + ffmpeg
+// binary next to this lambda (dynamic import of server.js alone does not).
+void resolveAihubBundlePath;
+void resolveFfmpegStaticPath;
+void ensureAihubIndexFromBundle;
+
 let secretChecked = false;
+let aihubPrimed = false;
 let expressApp = null;
 let dispatchToExpress = null;
 let assertSessionSecretAtBoot = null;
@@ -30,6 +43,12 @@ async function handle(request) {
       assertSessionSecretAtBoot();
       secretChecked = true;
     }
+    if (!aihubPrimed) {
+      await ensureAihubIndexFromBundle().catch((err) => {
+        console.warn("[api] aihub ensure", err?.message || err);
+      });
+      aihubPrimed = true;
+    }
     return await dispatchToExpress(expressApp, request);
   } catch (err) {
     const code = err?.code || "";
@@ -41,7 +60,10 @@ async function handle(request) {
       );
     }
     console.error("[api]", err);
-    return Response.json({ error: "internal error" }, { status: 500 });
+    return Response.json(
+      { error: "internal error", detail: String(err?.message || err) },
+      { status: 500 }
+    );
   }
 }
 
@@ -50,5 +72,5 @@ export const POST = handle;
 export const PUT = handle;
 export const PATCH = handle;
 export const DELETE = handle;
-export const OPTIONS = handle;
 export const HEAD = handle;
+export const OPTIONS = handle;
