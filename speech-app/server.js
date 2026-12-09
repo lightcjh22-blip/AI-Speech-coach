@@ -31,14 +31,47 @@ import { synthesizeSpeech } from "./lib/elevenlabs.js";
 import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
 import { promptForUi, speakingText, STRENGTH_DRILL } from "./lib/scripts.js";
 import { vowelTableForUi } from "./lib/vowels.js";
+import {
+  ensureSession,
+  requireSession,
+  getSessionUserId,
+  clearSession,
+} from "./lib/session.js";
+import { rateLimit } from "./lib/rateLimit.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const UPLOAD_DIR = path.join(__dirname, "data", "uploads");
-const WAV_DIR = path.join(__dirname, "data", "wav");
-const CLIPS_DIR = path.join(__dirname, "data", "clips");
-const TTS_DIR = path.join(__dirname, "data", "tts");
-const TAKES_DIR = path.join(__dirname, "data", "takes");
+const ASSET_VERSION = "20260509d";
+/** Runtime data stays under speech-app/data but is never statically served. */
+const DATA_DIR = process.env.SPEECH_DATA_DIR || path.join(__dirname, "data");
+const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
+const WAV_DIR = path.join(DATA_DIR, "wav");
+const CLIPS_DIR = path.join(DATA_DIR, "clips");
+const TTS_DIR = path.join(DATA_DIR, "tts");
+const TAKES_DIR = path.join(DATA_DIR, "takes");
+
+/** Only these UI assets may be served from disk (no express.static on app root). */
+const PUBLIC_ASSETS = {
+  "/": "index.html",
+  "/index.html": "index.html",
+  "/app.js": "app.js",
+  "/styles.css": "styles.css",
+  "/favicon.svg": "favicon.svg",
+};
+
+const analyzeLimiter = rateLimit({
+  windowMs: 60_000,
+  max: Number(process.env.RATE_LIMIT_ANALYZE_MAX) || 10,
+  message: "analyze rate limit exceeded",
+  keyFn: (req) => getSessionUserId(req) || req.ip || "anon",
+});
+
+const ttsLimiter = rateLimit({
+  windowMs: 60_000,
+  max: Number(process.env.RATE_LIMIT_TTS_MAX) || 20,
+  message: "tts rate limit exceeded",
+  keyFn: (req) => getSessionUserId(req) || req.ip || "anon",
+});
 
 await Promise.all(
   [UPLOAD_DIR, WAV_DIR, CLIPS_DIR, TTS_DIR, TAKES_DIR].map((d) =>
@@ -58,7 +91,13 @@ const upload = multer({
 });
 
 const app = express();
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
+
+// Never expose runtime data via the web root
+app.use("/data", (_req, res) => {
+  res.status(404).json({ error: "not found" });
+});
 
 app.get("/api/health", async (_req, res) => {
   res.json({
@@ -73,7 +112,7 @@ app.get("/api/vowels", (_req, res) => {
   res.json({ source: "Yoon & Kang 2014", unit: "Hz", vowels: vowelTableForUi() });
 });
 
-app.get("/api/scripts", async (req, res) => {
+app.get("/api/scripts", requireSession(), async (req, res) => {
   const situation = req.query.situation === "현장" ? "현장" : "면접";
   const mode =
     situation === "현장"
@@ -81,7 +120,7 @@ app.get("/api/scripts", async (req, res) => {
       : req.query.mode === "free"
         ? "free"
         : "read";
-  const userId = String(req.query.userId || "anon");
+  const userId = req.sessionUserId;
   res.json({
     situation,
     mode,
@@ -105,7 +144,8 @@ app.post("/api/session/start", async (req, res) => {
       return res.status(400).json({ error: "age, job required" });
     }
 
-    const userId = String(body.userId || "").trim() || `u_${randomUUID().slice(0, 12)}`;
+    // Session cookie owns userId — ignore client-supplied body.userId
+    const userId = ensureSession(req, res);
     const profile = {
       age,
       job,
@@ -145,14 +185,19 @@ app.post("/api/session/start", async (req, res) => {
   }
 });
 
-app.post("/api/scripts/next", async (req, res) => {
+app.post("/api/session/reset", (req, res) => {
+  clearSession(req, res);
+  res.json({ ok: true });
+});
+
+app.post("/api/scripts/next", requireSession(), async (req, res) => {
   try {
-    const { userId, situation, practiceMode, job, goal, experience } = req.body || {};
-    if (!userId) return res.status(400).json({ error: "userId required" });
+    const userId = req.sessionUserId;
+    const { situation, practiceMode, job, goal, experience } = req.body || {};
     const sit = situation === "현장" ? "현장" : "면접";
     const mode =
       sit === "현장" ? "field" : practiceMode === "free" ? "free" : "read";
-    const script = await nextSpoken(String(userId), sit, mode, {
+    const script = await nextSpoken(userId, sit, mode, {
       job,
       goal,
       experience,
@@ -161,7 +206,7 @@ app.post("/api/scripts/next", async (req, res) => {
       script,
       prompt: promptForUi(script),
       speakingText: speakingText(script),
-      queue: peekQueue(String(userId), sit, mode),
+      queue: peekQueue(userId, sit, mode),
     });
   } catch (err) {
     console.error(err);
@@ -169,18 +214,18 @@ app.post("/api/scripts/next", async (req, res) => {
   }
 });
 
-app.get("/api/history/:userId", async (req, res) => {
+app.get("/api/history/:userId", requireSession({ matchParam: "userId" }), async (req, res) => {
   try {
-    res.json(await listHistory(req.params.userId));
+    res.json(await listHistory(req.sessionUserId));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "history failed" });
   }
 });
 
-app.get("/api/takes/:userId/:takeId", async (req, res) => {
+app.get("/api/takes/:userId/:takeId", requireSession({ matchParam: "userId" }), async (req, res) => {
   try {
-    const take = await getTake(req.params.userId, req.params.takeId);
+    const take = await getTake(req.sessionUserId, req.params.takeId);
     if (!take) return res.status(404).json({ error: "take not found" });
     res.json({ take });
   } catch (err) {
@@ -189,11 +234,9 @@ app.get("/api/takes/:userId/:takeId", async (req, res) => {
   }
 });
 
-app.post("/api/axes/ack", async (req, res) => {
+app.post("/api/axes/ack", requireSession(), async (req, res) => {
   try {
-    const userId = String(req.body?.userId || "");
-    if (!userId) return res.status(400).json({ error: "userId required" });
-    await ackUnlockNotifications(userId);
+    await ackUnlockNotifications(req.sessionUserId);
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -204,7 +247,7 @@ app.post("/api/axes/ack", async (req, res) => {
 /**
  * Reference TTS for current speaking text (applicant/staff line only).
  */
-app.post("/api/tts", async (req, res) => {
+app.post("/api/tts", ttsLimiter, requireSession(), async (req, res) => {
   try {
     const text = String(req.body?.text || "").trim();
     if (!text) return res.status(400).json({ error: "text required" });
@@ -231,30 +274,36 @@ app.post("/api/tts", async (req, res) => {
   }
 });
 
-app.get("/api/tts/:filename", (req, res) => {
+app.get("/api/tts/:filename", requireSession(), (req, res) => {
   const name = path.basename(req.params.filename);
   if (!/^ref_[a-zA-Z0-9_-]+\.mp3$/.test(name)) {
     return res.status(400).json({ error: "invalid name" });
   }
   const filePath = path.join(TTS_DIR, name);
   if (!existsSync(filePath)) return res.status(404).json({ error: "not found" });
-  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.setHeader("Cache-Control", "private, max-age=3600");
   res.sendFile(filePath);
 });
 
 /**
  * Analyze take: save → mono WAV → STT ∥ acoustics → align → ETRI(scripted) → coach → next script.
  */
-app.post("/api/analyze", upload.single("audio"), async (req, res) => {
+app.post(
+  "/api/analyze",
+  analyzeLimiter,
+  requireSession(),
+  upload.single("audio"),
+  async (req, res) => {
   const uploaded = req.file;
   if (!uploaded) {
     return res.status(400).json({ error: "audio file required (field: audio)" });
   }
 
-  const userId = String(req.body.userId || "").trim();
-  if (!userId) {
+  const userId = req.sessionUserId;
+  const claimed = String(req.body?.userId || "").trim();
+  if (claimed && claimed !== userId) {
     await safeUnlink(uploaded.path);
-    return res.status(400).json({ error: "userId required" });
+    return res.status(403).json({ error: "forbidden" });
   }
 
   const takeId = `take_${randomUUID().slice(0, 12)}`;
@@ -551,9 +600,12 @@ app.post("/api/analyze", upload.single("audio"), async (req, res) => {
 });
 
 /** Full take audio (WAV) — take-isolated playback */
-app.get("/api/takes/:userId/:takeId/audio", async (req, res) => {
+app.get(
+  "/api/takes/:userId/:takeId/audio",
+  requireSession({ matchParam: "userId" }),
+  async (req, res) => {
   try {
-    const take = await getTake(req.params.userId, req.params.takeId);
+    const take = await getTake(req.sessionUserId, req.params.takeId);
     if (!take?.wavPath || !existsSync(take.wavPath)) {
       return res.status(404).json({ error: "audio not found" });
     }
@@ -566,34 +618,50 @@ app.get("/api/takes/:userId/:takeId/audio", async (req, res) => {
   }
 });
 
-app.get("/api/clips/:filename", async (req, res) => {
+app.get("/api/clips/:filename", requireSession(), async (req, res) => {
   const name = path.basename(req.params.filename);
   if (!/^clip_[a-zA-Z0-9_-]+\.mp3$/.test(name)) {
     return res.status(400).json({ error: "invalid clip name" });
   }
   const filePath = path.join(CLIPS_DIR, name);
   if (!existsSync(filePath)) return res.status(404).json({ error: "not found" });
-  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.setHeader("Cache-Control", "private, max-age=3600");
   res.sendFile(filePath);
 });
 
-// Cache-bust static assets
-const ASSET_VERSION = "20260509c";
-app.use((req, res, next) => {
-  if (/\.(js|css)$/.test(req.path)) {
+// Allowlisted public UI only — never express.static(__dirname)
+app.get(Object.keys(PUBLIC_ASSETS), (req, res) => {
+  const rel = PUBLIC_ASSETS[req.path] || PUBLIC_ASSETS["/"];
+  const filePath = path.join(__dirname, rel);
+  if (/\.(js|css)$/.test(rel)) {
     res.setHeader("Cache-Control", "no-cache");
   }
-  next();
+  res.sendFile(filePath);
 });
-app.use(express.static(__dirname, { extensions: ["html"] }));
 
-app.listen(PORT, "0.0.0.0", () => {
-  const status = providerStatus();
-  console.log(`speech-coach listening on http://127.0.0.1:${PORT}`);
-  console.log(
-    `providers: stt=${status.stt} llm=${status.llm} tts=${status.tts} etri=${status.etri} mode=${status.mode}`
-  );
+app.use((req, res) => {
+  if (req.path.startsWith("/api/")) {
+    return res.status(404).json({ error: "not found" });
+  }
+  res.status(404).type("text").send("Not found");
 });
+
+export { app, PUBLIC_ASSETS, DATA_DIR };
+
+function startServer() {
+  app.listen(PORT, "0.0.0.0", () => {
+    const status = providerStatus();
+    console.log(`speech-coach listening on http://127.0.0.1:${PORT}`);
+    console.log(
+      `providers: stt=${status.stt} llm=${status.llm} tts=${status.tts} etri=${status.etri} mode=${status.mode}`
+    );
+  });
+}
+
+const isMain =
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+if (isMain) startServer();
 
 function guessExt(mime) {
   if (!mime) return ".webm";

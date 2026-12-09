@@ -23,6 +23,7 @@
 
   const USER_KEY = "speechCoachUserId";
   const AXIS_ORDER = ["rate", "clarity", "strength", "fluency", "impression"];
+  const fetchOpts = { credentials: "include" };
 
   let profile = null;
   let userId = localStorage.getItem(USER_KEY) || "";
@@ -138,6 +139,7 @@
         "프로필 · 축 해금"
       );
       fetch("/api/axes/ack", {
+        ...fetchOpts,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId }),
@@ -212,10 +214,10 @@
 
     try {
       const res = await fetch("/api/session/start", {
+        ...fetchOpts,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: userId || undefined,
           age: profile.age,
           job: profile.job,
           situation: profile.situation,
@@ -255,6 +257,9 @@
     chat.hidden = true;
     onboarding.hidden = false;
     setStatus("");
+    fetch("/api/session/reset", { ...fetchOpts, method: "POST" }).catch(() => {});
+    localStorage.removeItem(USER_KEY);
+    userId = "";
   }
 
   function pickMimeType() {
@@ -546,7 +551,11 @@
         form.append("strengthTargets", JSON.stringify(frozenScript.strengthTargets));
       }
 
-      const res = await fetch("/api/analyze", { method: "POST", body: form });
+      const res = await fetch("/api/analyze", {
+        ...fetchOpts,
+        method: "POST",
+        body: form,
+      });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         throw new Error(errBody.error || `analyze ${res.status}`);
@@ -577,6 +586,7 @@
     if (!userId || !profile) return;
     try {
       const res = await fetch("/api/scripts/next", {
+        ...fetchOpts,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -600,6 +610,7 @@
     setStatus("참고 발화 요청 중…");
     try {
       const res = await fetch("/api/tts", {
+        ...fetchOpts,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
@@ -684,7 +695,7 @@
   });
   window.addEventListener("beforeunload", () => stopRecording(true));
 
-  fetch("/api/health")
+  fetch("/api/health", fetchOpts)
     .then((r) => r.json())
     .then((d) => setModeBadge(d.providers))
     .catch(() => {});

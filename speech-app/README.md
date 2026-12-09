@@ -26,8 +26,13 @@ npm test
 | `ETRI_ACCESS_KEY` | 아니오 | 낭독(scripted) 발음평가만. 없으면 held. 자유답변은 호출 안 함 |
 | `ETRI_API_URL` | 아니오 | 기본 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor` |
 | `PORT` | 아니오 | 기본 `8787` |
+| `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (기본 `speech-app/data`, 정적 서빙 제외) |
+| `RATE_LIMIT_ANALYZE_MAX` | 아니오 | `/api/analyze` 분당 한도 (기본 10) |
+| `RATE_LIMIT_TTS_MAX` | 아니오 | `/api/tts` 분당 한도 (기본 20) |
 
 Published app: Cursor secrets로 `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` 바인딩. 이 VM/로컬에 값이 없어도 mock으로 기동됩니다.
+
+보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 쿠키 세션이 `userId` 소유권. `/api/analyze`·`/api/tts` 레이트리밋.
 
 ### ETRI env 설정
 
@@ -48,12 +53,13 @@ Cursor 게시 앱: Secrets에 `ETRI_ACCESS_KEY` 추가 후 앱에 bind. 값은 �
 | --- | --- |
 | `GET /api/health` | 프로바이더 상태 |
 | `GET /api/vowels` | Yoon & Kang 2014 참조표 |
-| `POST /api/session/start` | 상황·모드·첫 대본·축 |
-| `POST /api/scripts/next` | 다음 대본(큐) |
-| `POST /api/analyze` | 회차 분석 (multipart `audio`) |
-| `GET /api/takes/:userId/:takeId/audio` | 회차 WAV (구간 재생) |
-| `POST /api/tts` | 참고 발화 |
-| `GET /api/history/:userId` | 이력·축 |
+| `POST /api/session/start` | 세션 쿠키 발급 + 상황·모드·첫 대본·축 |
+| `POST /api/session/reset` | 세션 쿠키 삭제 |
+| `POST /api/scripts/next` | 다음 대본(큐) — 세션 필요 |
+| `POST /api/analyze` | 회차 분석 (multipart `audio`) — 세션 + 레이트리밋 |
+| `GET /api/takes/:userId/:takeId/audio` | 회차 WAV (본인만) |
+| `POST /api/tts` | 참고 발화 — 세션 + 레이트리밋 |
+| `GET /api/history/:userId` | 이력·축 (본인만) |
 
 ## 구조
 
@@ -77,4 +83,7 @@ speech-app/
     store.js        # take-isolated JSON
     clips.js        # ffmpeg trim
   test/pipeline.test.js
+  test/security.test.js
+  lib/session.js      # httpOnly 세션
+  lib/rateLimit.js    # analyze/tts 한도
 ```
