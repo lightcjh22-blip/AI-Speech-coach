@@ -29,7 +29,8 @@ import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
 import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
-import { promptForUi, speakingText, STRENGTH_DRILL } from "./lib/scripts.js";
+import { promptForUi, speakingText, STRENGTH_DRILL, CONSONANT_DRILLS } from "./lib/scripts.js";
+import { generateScripts } from "./lib/scriptGen.js";
 import { vowelTableForUi } from "./lib/vowels.js";
 import {
   listOccupations,
@@ -53,7 +54,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509i";
+const ASSET_VERSION = "20260509j";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -203,7 +204,44 @@ app.get("/api/scripts", requireSession(), async (req, res) => {
     mode,
     queue: await peekQueue(userId, situation, mode, jobTitle),
     strengthDrill: STRENGTH_DRILL,
+    consonantDrills: CONSONANT_DRILLS,
   });
+});
+
+/**
+ * Synchronous script issue (awaits GPT/AI Hub) — usable on serverless where
+ * fire-and-forget queue refill does not survive the request.
+ */
+app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const jobs = resolveJobSelection(body);
+    const sit = body.situation === "현장" ? "현장" : "면접";
+    const mode =
+      sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
+    const items = await generateScripts({
+      situation: sit,
+      mode,
+      job: jobs.jobTitle || body.job,
+      jobTitle: jobs.jobTitle || body.job,
+      jobId: jobs.jobId,
+      jobSource: jobs.jobSource,
+      jobDuties: jobs.jobDuties || body.jobDuties,
+      occupationHint: jobs.occupationHint,
+      goal: body.goal,
+      experience: body.experience || "신입",
+    });
+    const script = items[0] || null;
+    res.json({
+      scripts: items,
+      script,
+      prompt: script ? promptForUi(script) : null,
+      speakingText: script ? speakingText(script) : "",
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "script generate failed" });
+  }
 });
 
 app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
@@ -678,6 +716,7 @@ app.post(
       sttMode: stt.mode,
       coachMode: coach.mode,
       sttProvider: stt.provider || stages.stt.provider,
+      transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
     });
 
     // Next script (always available even if coach failed)
@@ -711,6 +750,10 @@ app.post(
         status: etri.status,
         reason: etri.reason,
         rawScore: etri.rawScore ?? null,
+        scale: etri.scale ?? null,
+        resultCode: etri.resultCode ?? null,
+        // Sentence-level vendor fields only — no invented phoneme map
+        returnObject: etri.returnObject ?? null,
       },
       impressionCompare,
       feedbackText: coach.feedbackText,
@@ -726,6 +769,8 @@ app.post(
       axes: saved.axes,
       habitSummary: saved.habitSummary || "",
       sttMode: stt.mode,
+      sttProvider: stt.provider || stages.stt.provider,
+      transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
       coachMode: coach.mode,
       stages: saved.take.stages,
       audio: {

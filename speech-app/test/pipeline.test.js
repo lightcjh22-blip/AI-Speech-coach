@@ -135,6 +135,40 @@ check("axes unlock 0→20% with one rate take", () => {
   assert.equal(one.percent, 20);
 });
 
+check("mock STT take does not unlock axes", () => {
+  const mockOnly = computeAxes([
+    {
+      id: "tm",
+      contentHash: "mockhash",
+      sttProvider: "mock",
+      sttMode: "fallback",
+      transcriptIsMock: true,
+      observations: {
+        rate: {
+          status: "valid",
+          spokenSyllables: 20,
+          syllablesPerSec: 5,
+          speechStart: 0,
+          speechEnd: 4,
+        },
+        fluency: { status: "valid", pauseCount: 0, pauseRatio: 0 },
+        strength: {
+          status: "valid",
+          words: [
+            { word: "예약", relativeDb: 1 },
+            { word: "변경", relativeDb: -1 },
+          ],
+        },
+      },
+    },
+  ]);
+  assert.equal(mockOnly.unlockedCount, 0);
+  assert.equal(mockOnly.percent, 0);
+  assert.equal(mockOnly.axes.rate.unlocked, false);
+  assert.equal(mockOnly.axes.fluency.unlocked, false);
+  assert.equal(mockOnly.axes.strength.unlocked, false);
+});
+
 check("axes: same contentHash does not double-count rate", () => {
   const takes = [
     {

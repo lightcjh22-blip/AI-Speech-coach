@@ -544,8 +544,14 @@
       data.etri?.status === "held" || data.etri?.status === "skipped"
         ? `<p class="msg__note">ETRI: ${escapeHtml(data.etri.reason || "")}</p>`
         : data.etri?.status === "valid"
-          ? `<p class="msg__note">ETRI 원척도: ${escapeHtml(String(data.etri.rawScore))}</p>`
+          ? `<p class="msg__note">ETRI 문장 발음평가 · 원척도(${escapeHtml(
+              String(data.etri.scale || "vendor_raw")
+            )}): ${escapeHtml(String(data.etri.rawScore))} · 문장 점수만 표시 (음소 정오 미측정)</p>`
           : "";
+    const mockNote =
+      data.sttMode === "fallback" || data.sttProvider === "mock"
+        ? `<p class="msg__note">모의 전사 — 이력·축 해금 근거로 쓰지 않습니다.</p>`
+        : "";
 
     const scriptLine = data.scriptText
       ? `방금 읽은 대본 「${escapeHtml(data.scriptText)}」`
@@ -560,6 +566,7 @@
         .map((b) => `<li>${b}</li>`)
         .join("")}</ul>
       ${etriNote}
+      ${mockNote}
       ${
         data.transcript
           ? `<p class="msg__note">전사: ${escapeHtml(data.transcript)}</p>`

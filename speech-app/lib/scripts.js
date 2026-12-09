@@ -132,6 +132,46 @@ export const STRENGTH_DRILL = {
 };
 
 /**
+ * Consonant contrast readings (ㄷ·ㄸ·ㅌ) — one sentence per take, ETRI scripted only.
+ * UI must show sentence-level ETRI score only; never invent per-phoneme results.
+ */
+export const CONSONANT_DRILLS = [
+  {
+    id: "drill_consonant_dal",
+    situation: "면접",
+    mode: "read",
+    question: "자음 대조 — 목표 자음 「ㄷ」",
+    answer: "첫 단어는 달입니다",
+    role: "지원자",
+    source: "fallback",
+    targetConsonant: "ㄷ",
+    drillType: "consonant_contrast",
+  },
+  {
+    id: "drill_consonant_ttal",
+    situation: "면접",
+    mode: "read",
+    question: "자음 대조 — 목표 자음 「ㄸ」",
+    answer: "첫 단어는 딸입니다",
+    role: "지원자",
+    source: "fallback",
+    targetConsonant: "ㄸ",
+    drillType: "consonant_contrast",
+  },
+  {
+    id: "drill_consonant_tal",
+    situation: "면접",
+    mode: "read",
+    question: "자음 대조 — 목표 자음 「ㅌ」",
+    answer: "첫 단어는 탈입니다",
+    role: "지원자",
+    source: "fallback",
+    targetConsonant: "ㅌ",
+    drillType: "consonant_contrast",
+  },
+];
+
+/**
  * @param {"면접"|"현장"} situation
  * @param {"read"|"free"|"field"} mode
  * @returns {ScriptItem[]}

@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { computeAxes, newlyUnlockedAxes, AXIS_IDS } from "./axes.js";
+import { computeAxes, newlyUnlockedAxes, AXIS_IDS, isMockSttTake } from "./axes.js";
 import { resolveDataDir } from "./dataDir.js";
 
 const DATA_DIR = resolveDataDir();
@@ -160,24 +160,31 @@ export async function appendTake(userId, take) {
     sttMode: take.sttMode,
     coachMode: take.coachMode,
     sttProvider: take.sttProvider,
+    transcriptIsMock:
+      take.transcriptIsMock === true ||
+      take.sttProvider === "mock" ||
+      (take.sttMode === "fallback" && take.sttProvider === "mock"),
     analysisVersion: take.analysisVersion || user.analysisVersion || 1,
   };
 
   user.takes.push(record);
-  // Keep legacy turns mirror (last N feedback summaries)
-  user.turns = user.takes.map((t) => ({
-    id: t.id,
-    createdAt: t.createdAt,
-    script: t.scriptText,
-    transcript: t.transcript,
-    feedbackText: t.feedbackText,
-    habits: t.habits,
-    clipLabels: t.clipLabels,
-    mode: t.mode,
-  }));
+  // Keep legacy turns mirror — exclude mock-STT takes from "real history" summaries
+  user.turns = user.takes
+    .filter((t) => !isMockSttTake(t))
+    .map((t) => ({
+      id: t.id,
+      createdAt: t.createdAt,
+      script: t.scriptText,
+      transcript: t.transcript,
+      feedbackText: t.feedbackText,
+      habits: t.habits,
+      clipLabels: t.clipLabels,
+      mode: t.mode,
+    }));
   user.updatedAt = record.createdAt;
 
   const recentHabits = user.takes
+    .filter((t) => !isMockSttTake(t))
     .slice(-6)
     .flatMap((t) => t.habits || [])
     .filter(Boolean);
