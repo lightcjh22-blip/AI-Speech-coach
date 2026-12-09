@@ -9,9 +9,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import { createReadStream } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { createGunzip } from "node:zlib";
+import { pipeline } from "node:stream/promises";
+import { x as tarExtract } from "tar";
 import { resolveDataDir } from "./dataDir.js";
+import { resolveAihubBundlePath } from "./bundlePaths.js";
 
 export const AIHUB_CORPUS_ID = "aihub:71592";
 
@@ -78,7 +80,8 @@ export function resolveAihubDir() {
  * Extract bundled AI Hub index (speech-app/bundled/aihub-interview.tgz) into
  * resolveAihubDir() when meta.json is missing. Distinguishes index_missing
  * (no bundle/extract) from search miss after a ready index.
- * @returns {Promise<{ ok: boolean, via?: string, reason?: string, dir?: string }>}
+ * Uses npm `tar` (no system tar required on publish hosts).
+ * @returns {Promise<{ ok: boolean, via?: string, reason?: string, dir?: string, bundle?: string|null }>}
  */
 export async function ensureAihubIndexFromBundle() {
   const dir = resolveAihubDir();
@@ -90,40 +93,40 @@ export async function ensureAihubIndexFromBundle() {
     /* need extract */
   }
 
-  const bundle = path.join(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "bundled",
-    "aihub-interview.tgz"
-  );
-  try {
-    await fsp.access(bundle);
-  } catch {
-    return { ok: false, reason: "index_missing", dir };
+  const bundle = resolveAihubBundlePath();
+  if (!bundle) {
+    return { ok: false, reason: "index_missing", dir, bundle: null };
   }
 
   await fsp.mkdir(path.dirname(dir), { recursive: true });
   const parent = path.dirname(dir);
-  const result = spawnSync(
-    "tar",
-    ["-xzf", bundle, "-C", parent],
-    { encoding: "utf8" }
-  );
-  if (result.status !== 0) {
-    return {
-      ok: false,
-      reason: `bundle_extract_failed: ${result.stderr || result.error || result.status}`,
-      dir,
-    };
+  try {
+    // tarball top-level folder is aihub-interview/
+    await tarExtract({ file: bundle, cwd: parent });
+  } catch (err) {
+    // Fallback stream extract if file-path extract fails
+    try {
+      await pipeline(
+        createReadStream(bundle),
+        createGunzip(),
+        tarExtract({ cwd: parent })
+      );
+    } catch (err2) {
+      return {
+        ok: false,
+        reason: `bundle_extract_failed: ${err2.message || err.message}`,
+        dir,
+        bundle,
+      };
+    }
   }
-  // tarball contains top-level aihub-interview/
+
   try {
     await fsp.access(metaPath);
-    // Drop in-memory shards so next search reloads
     clearAihubCache();
-    return { ok: true, via: "bundled_tgz", dir };
+    return { ok: true, via: "bundled_tgz", dir, bundle };
   } catch {
-    return { ok: false, reason: "bundle_extract_incomplete", dir };
+    return { ok: false, reason: "bundle_extract_incomplete", dir, bundle };
   }
 }
 

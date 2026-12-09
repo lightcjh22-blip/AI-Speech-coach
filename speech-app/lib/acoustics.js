@@ -18,6 +18,7 @@ import {
 } from "./audio.js";
 import { countSyllables, findWordSpan, tokenizeWords } from "./align.js";
 import { vowelDelta } from "./vowels.js";
+import { measureLocalPitch, measureLocalIntensity } from "./localDsp.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -247,12 +248,14 @@ export async function measureRecording(wavPath, ctx = {}) {
         fillers: [],
       };
 
-  // Pitch / intensity / formants — worker → Parselmouth → Praat CLI; never fake success
+  // Pitch / intensity / formants — worker → Parselmouth → Praat → local_dsp
   const t4 = Date.now();
   const advanced = await measureAdvancedAcoustics(wavPath, {
     ...ctx,
     speechStart: silence.speechStart,
     speechEnd: silence.speechEnd,
+    samples,
+    sampleRate,
   });
   const formants = advanced.formants;
   const pitch = advanced.pitch;
@@ -339,15 +342,29 @@ async function measureAdvancedAcoustics(wavPath, ctx) {
 
   if (await praatAvailable()) {
     const formants = await measureFormantsPraatCli(wavPath, ctx);
+    const pitch =
+      ctx.samples && ctx.sampleRate
+        ? measureLocalPitch(ctx.samples, ctx.sampleRate, ctx)
+        : deferred.pitch;
+    const intensity =
+      ctx.samples && ctx.sampleRate
+        ? measureLocalIntensity(ctx.samples, ctx.sampleRate, ctx)
+        : deferred.intensity;
+    return { pitch, intensity, formants };
+  }
+
+  // Publish hosts without Python: honest local_dsp (never labeled as Praat)
+  if (ctx.samples && ctx.sampleRate) {
     return {
-      pitch: {
-        status: "held",
-        reason: "Praat CLI 경로 — F0는 Parselmouth 스크립트 권장",
-        unit: "Hz",
-        engine: "praat",
+      pitch: measureLocalPitch(ctx.samples, ctx.sampleRate, ctx),
+      intensity: measureLocalIntensity(ctx.samples, ctx.sampleRate, ctx),
+      formants: {
+        status: "deferred",
+        reason:
+          "Praat/Parselmouth 없음 — 모음 F1·F2 미측정 (local_dsp는 F0·세기만). deferred=미완료",
+        vowels: [],
+        engine: null,
       },
-      intensity: deferred.intensity,
-      formants,
     };
   }
 

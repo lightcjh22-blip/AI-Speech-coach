@@ -4,25 +4,26 @@
  */
 
 import fs from "node:fs/promises";
+import { chmodSync } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-
-const require = createRequire(import.meta.url);
+import { resolveFfmpegStaticPath } from "./bundlePaths.js";
 
 /**
- * Prefer system ffmpeg; fall back to ffmpeg-static binary (publish hosts).
- * @returns {string|null}
+ * Prefer ffmpeg-static (publish); else system ffmpeg; else FFMPEG_PATH.
+ * @returns {string}
  */
 export function resolveFfmpegBin() {
-  if (process.env.FFMPEG_PATH?.trim()) return process.env.FFMPEG_PATH.trim();
-  try {
-    const staticBin = require("ffmpeg-static");
-    if (staticBin && typeof staticBin === "string") return staticBin;
-  } catch {
-    /* optional dependency path */
+  const staticBin = resolveFfmpegStaticPath();
+  if (staticBin) {
+    try {
+      chmodSync(staticBin, 0o755);
+    } catch {
+      /* ignore chmod on read-only fs — binary may still run */
+    }
+    return staticBin;
   }
   return "ffmpeg";
 }

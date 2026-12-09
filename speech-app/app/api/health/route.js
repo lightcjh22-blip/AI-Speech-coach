@@ -11,8 +11,13 @@ export async function GET() {
     const { providerStatusAsync } = await import("../../../lib/providers.js");
     const { ffmpegAvailable, resolveFfmpegBin } = await import("../../../lib/audio.js");
     const { ensureAihubIndexFromBundle } = await import("../../../lib/aihubInterview.js");
+    const { resolveAihubBundlePath, resolveFfmpegStaticPath } = await import(
+      "../../../lib/bundlePaths.js"
+    );
     const providers = await providerStatusAsync();
     const aihub = await ensureAihubIndexFromBundle();
+    const bundlePath = resolveAihubBundlePath();
+    const ffStatic = resolveFfmpegStaticPath();
     return Response.json({
       ok: true,
       runtime: "next-app-router",
@@ -20,12 +25,14 @@ export async function GET() {
       keys: providers.keys,
       ffmpeg: await ffmpegAvailable(),
       ffmpegBin: resolveFfmpegBin(),
+      ffmpegStaticFound: Boolean(ffStatic),
       parselmouth: providers.parselmouth,
       formants: providers.formants,
       aihubIndex: {
         ready: aihub.ok,
         via: aihub.via || null,
         reason: aihub.reason || null,
+        bundleFound: Boolean(bundlePath),
       },
       analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
       ts: new Date().toISOString(),

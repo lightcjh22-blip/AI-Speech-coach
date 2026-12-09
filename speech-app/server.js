@@ -27,6 +27,7 @@ import { trimClips } from "./lib/clips.js";
 import { toMonoWav, ffmpegAvailable, resolveFfmpegBin } from "./lib/audio.js";
 import { measureRecording, parselmouthAvailable } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
+import { resolveAihubBundlePath, resolveFfmpegStaticPath } from "./lib/bundlePaths.js";
 import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
@@ -59,7 +60,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509o";
+const ASSET_VERSION = "20260509p";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -183,6 +184,7 @@ app.get("/api/health", async (_req, res) => {
     keys: providers.keys,
     ffmpeg: await ffmpegAvailable(),
     ffmpegBin: resolveFfmpegBin(),
+    ffmpegStaticFound: Boolean(resolveFfmpegStaticPath()),
     parselmouth: await parselmouthAvailable(),
     formants: providers.formants,
     aihubIndex: {
@@ -190,6 +192,7 @@ app.get("/api/health", async (_req, res) => {
       via: aihub.via || null,
       reason: aihub.reason || null,
       dir: aihub.dir || null,
+      bundleFound: Boolean(resolveAihubBundlePath()),
     },
     analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
     ts: new Date().toISOString(),
