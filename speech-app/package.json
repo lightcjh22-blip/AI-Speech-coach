@@ -2,7 +2,7 @@
   "name": "speech-coach",
   "version": "1.2.0",
   "private": true,
-  "description": "Korean speech coaching pipeline — ElevenLabs STT/TTS, OpenAI coaching, local acoustics, five-axis unlock",
+  "description": "Korean speech coaching pipeline — Next.js App Router + Express API adapter for Grok Build",
   "type": "module",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 8787",
@@ -11,6 +11,9 @@
     "start:express": "node server.js",
     "test": "SESSION_SECRET=${SESSION_SECRET:-test-session-secret-32chars-minimum!!} node test/pipeline.test.js && SESSION_SECRET=${SESSION_SECRET:-test-session-secret-32chars-minimum!!} node test/security.test.js"
   },
+  "browserslist": [
+    "defaults"
+  ],
   "engines": {
     "node": ">=20"
   },

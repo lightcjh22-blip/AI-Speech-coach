@@ -54,18 +54,17 @@ const WAV_DIR = path.join(DATA_DIR, "wav");
 const CLIPS_DIR = path.join(DATA_DIR, "clips");
 const TTS_DIR = path.join(DATA_DIR, "tts");
 const TAKES_DIR = path.join(DATA_DIR, "takes");
-/** UI lives in public/ for Next.js publish; fall back to package root for older layouts. */
-const PUBLIC_DIR = existsSync(path.join(__dirname, "public", "index.html"))
-  ? path.join(__dirname, "public")
-  : __dirname;
+/** Static assets in public/; HTML shell kept out of public/ so Grok Build does not static-publish. */
+const PUBLIC_DIR = path.join(__dirname, "public");
+const SHELL_DIR = path.join(__dirname, "shell");
 
 /** Only these UI assets may be served from disk (no express.static on app root). */
 const PUBLIC_ASSETS = {
-  "/": "index.html",
-  "/index.html": "index.html",
-  "/app.js": "app.js",
-  "/styles.css": "styles.css",
-  "/favicon.svg": "favicon.svg",
+  "/": { dir: SHELL_DIR, file: "index.html" },
+  "/index.html": { dir: SHELL_DIR, file: "index.html" },
+  "/app.js": { dir: PUBLIC_DIR, file: "app.js" },
+  "/styles.css": { dir: PUBLIC_DIR, file: "styles.css" },
+  "/favicon.svg": { dir: PUBLIC_DIR, file: "favicon.svg" },
 };
 
 /** Prefer session userId; fall back to real client IP (adapter must set req.ip). */
@@ -120,15 +119,29 @@ export function _resetApiRateLimitsForTests() {
   }
 }
 
-await Promise.all(
-  [UPLOAD_DIR, WAV_DIR, CLIPS_DIR, TTS_DIR, TAKES_DIR].map((d) =>
-    fs.mkdir(d, { recursive: true })
-  )
-);
+/** Lazy mkdir — avoid top-level await so Next can import this module at build. */
+let dataDirsReady = null;
+function ensureDataDirs() {
+  if (!dataDirsReady) {
+    dataDirsReady = Promise.all(
+      [UPLOAD_DIR, WAV_DIR, CLIPS_DIR, TTS_DIR, TAKES_DIR].map((d) =>
+        fs.mkdir(d, { recursive: true })
+      )
+    );
+  }
+  return dataDirsReady;
+}
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+    destination: async (_req, _file, cb) => {
+      try {
+        await ensureDataDirs();
+        cb(null, UPLOAD_DIR);
+      } catch (err) {
+        cb(err);
+      }
+    },
     filename: (_req, file, cb) => {
       const ext = path.extname(file.originalname || "") || guessExt(file.mimetype);
       cb(null, `${Date.now()}_${randomUUID().slice(0, 8)}${ext}`);
@@ -689,9 +702,9 @@ app.get("/api/clips/:filename", requireSession(), async (req, res) => {
 
 // Allowlisted public UI only — never express.static on package root / data / lib
 app.get(Object.keys(PUBLIC_ASSETS), (req, res) => {
-  const rel = PUBLIC_ASSETS[req.path] || PUBLIC_ASSETS["/"];
-  const filePath = path.join(PUBLIC_DIR, rel);
-  if (/\.(js|css)$/.test(rel)) {
+  const asset = PUBLIC_ASSETS[req.path] || PUBLIC_ASSETS["/"];
+  const filePath = path.join(asset.dir, asset.file);
+  if (/\.(js|css)$/.test(asset.file)) {
     res.setHeader("Cache-Control", "no-cache");
   }
   res.sendFile(filePath);
@@ -708,6 +721,11 @@ export { app, PUBLIC_ASSETS, DATA_DIR };
 
 function startServer() {
   assertSessionSecretAtBoot();
+  ensureDataDirs()
+    .catch((err) => console.error("[data dirs]", err))
+    .finally(() => {
+      /* continue listen even if mkdir raced */
+    });
   app.listen(PORT, "0.0.0.0", () => {
     const status = providerStatus();
     console.log(`speech-coach listening on http://127.0.0.1:${PORT}`);

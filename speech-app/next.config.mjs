@@ -2,12 +2,8 @@
 const nextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["express", "multer"],
-  async rewrites() {
-    return {
-      // Serve vanilla UI at "/" without a React page (API stays on App Router).
-      beforeFiles: [{ source: "/", destination: "/index.html" }],
-    };
-  },
+  // Do not SPA-rewrite unknown paths to index.html — that masks missing /api
+  // on static mis-deploys and breaks POST /api/*.
 };
 
 export default nextConfig;

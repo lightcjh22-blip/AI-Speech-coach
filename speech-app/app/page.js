@@ -1,0 +1,214 @@
+/**
+ * App Router page — required so Grok Build classifies this as Next.js (not a
+ * static `public/index.html` site). Vanilla coach UI mounts via /app.js.
+ */
+export default function HomePage() {
+  return (
+    <>
+      <div className="atmosphere" aria-hidden="true" />
+
+      <section
+        id="onboarding"
+        className="screen screen--onboarding"
+        aria-labelledby="brand-title"
+      >
+        <header className="hero">
+          <p className="hero__eyebrow">실무 한국어 스피치 코치</p>
+          <h1 id="brand-title" className="hero__brand">
+            취업 준비 스피치?
+            <br />
+            집에서 공짜로!
+          </h1>
+          <p className="hero__lead">어떤 상황을 준비하고 싶나요?</p>
+        </header>
+
+        <form id="profile-form" className="profile-form" autoComplete="on">
+          <fieldset className="field field--situation">
+            <legend className="field__label">상황</legend>
+            <div className="situation-options" role="radiogroup" aria-label="상황">
+              <label className="chip chip--lg">
+                <input type="radio" name="situation" value="면접" defaultChecked />
+                <span>면접</span>
+              </label>
+              <label className="chip chip--lg">
+                <input type="radio" name="situation" value="현장" />
+                <span>현장</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div id="interview-mode-wrap" className="field field--situation">
+            <span className="field__label">면접 연습 방식</span>
+            <div
+              className="situation-options"
+              role="radiogroup"
+              aria-label="면접 모드"
+            >
+              <label className="chip">
+                <input
+                  type="radio"
+                  name="practiceMode"
+                  value="read"
+                  defaultChecked
+                />
+                <span>예시 답변 읽기</span>
+              </label>
+              <label className="chip">
+                <input type="radio" name="practiceMode" value="free" />
+                <span>내 말로 답하기</span>
+              </label>
+            </div>
+          </div>
+
+          <label className="field">
+            <span className="field__label">나이</span>
+            <input
+              id="age"
+              name="age"
+              type="number"
+              min={16}
+              max={80}
+              inputMode="numeric"
+              placeholder="예: 24"
+              required
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">목표 직군</span>
+            <input
+              id="job"
+              name="job"
+              type="text"
+              maxLength={40}
+              placeholder="예: 고객응대, 서비스"
+              required
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">목표 인상 (선택)</span>
+            <input
+              id="goal"
+              name="goal"
+              type="text"
+              maxLength={80}
+              placeholder="예: 차분하고 신뢰감 있게"
+            />
+          </label>
+
+          <button type="submit" className="btn btn--primary btn--block">
+            연습 시작
+          </button>
+        </form>
+      </section>
+
+      <section
+        id="chat"
+        className="screen screen--chat"
+        hidden
+        aria-label="스피치 연습"
+      >
+        <header className="chat-header">
+          <div className="chat-header__brand-wrap">
+            <p className="chat-header__brand">
+              취업 준비 스피치? 집에서 공짜로!
+            </p>
+            <p id="profile-summary" className="chat-header__meta" />
+            <p id="axes-summary" className="chat-header__axes">
+              0/5축 열림 · 0%
+            </p>
+            <p id="mode-badge" className="chat-header__mode" hidden />
+          </div>
+          <button
+            type="button"
+            id="btn-reset"
+            className="btn btn--ghost"
+            title="상황 다시 선택"
+          >
+            상황
+          </button>
+        </header>
+
+        <div id="radar-panel" className="radar-panel" aria-label="축 진행">
+          <svg
+            id="radar-svg"
+            className="radar-svg"
+            viewBox="0 0 120 120"
+            role="img"
+            aria-label="다섯 축 레이더"
+          />
+          <ul id="axis-list" className="axis-list" />
+        </div>
+
+        <div
+          id="messages"
+          className="messages"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+        />
+
+        <footer className="composer">
+          <div
+            id="rec-status"
+            className="composer__status"
+            aria-live="polite"
+          />
+          <div className="composer__row">
+            <label
+              className="btn btn--icon btn--upload"
+              title="음성 파일 업로드"
+            >
+              <span className="sr-only">파일 업로드</span>
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <input
+                id="file-input"
+                type="file"
+                accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg"
+                hidden
+              />
+            </label>
+
+            <button
+              type="button"
+              id="btn-record"
+              className="btn btn--record"
+              aria-pressed="false"
+              title="녹음 시작/종료"
+            >
+              <span className="btn-record__dot" aria-hidden="true" />
+              <span id="btn-record-label">녹음</span>
+            </button>
+
+            <button
+              type="button"
+              id="btn-send"
+              className="btn btn--primary"
+              disabled
+            >
+              보내기
+            </button>
+          </div>
+          <p className="composer__hint">
+            마이크는 HTTPS 또는 localhost에서만 동작합니다.
+          </p>
+        </footer>
+      </section>
+    </>
+  );
+}

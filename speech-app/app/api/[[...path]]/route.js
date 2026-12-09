@@ -1,24 +1,36 @@
 /**
  * Catch-all API → Express app via web Request/Response handlers.
  * Grok Build publish host runs these (not a long-lived `node server.js`).
+ * Keep this under app/api so the platform deploys Next serverless functions.
  */
-
-import { app } from "../../../server.js";
-import { dispatchToExpress } from "../../../lib/expressAdapter.js";
-import { assertSessionSecretAtBoot } from "../../../lib/session.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const preferredRegion = "iad1";
 
 let secretChecked = false;
+let expressApp = null;
+let dispatchToExpress = null;
+let assertSessionSecretAtBoot = null;
+
+async function loadBackend() {
+  if (expressApp) return;
+  const serverMod = await import("../../../server.js");
+  const adapterMod = await import("../../../lib/expressAdapter.js");
+  const sessionMod = await import("../../../lib/session.js");
+  expressApp = serverMod.app;
+  dispatchToExpress = adapterMod.dispatchToExpress;
+  assertSessionSecretAtBoot = sessionMod.assertSessionSecretAtBoot;
+}
 
 async function handle(request) {
   try {
+    await loadBackend();
     if (!secretChecked) {
       assertSessionSecretAtBoot();
       secretChecked = true;
     }
-    return await dispatchToExpress(app, request);
+    return await dispatchToExpress(expressApp, request);
   } catch (err) {
     const code = err?.code || "";
     if (code === "SESSION_SECRET_MISSING" || code === "SESSION_SECRET_WEAK") {

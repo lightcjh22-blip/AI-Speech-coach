@@ -1,13 +1,33 @@
-/** Root layout for App Router API routes. Static UI is served from /public. */
+import Script from "next/script";
+
 export const metadata = {
   title: "취업 준비 스피치? 집에서 공짜로!",
   description: "면접·현장 한국어 스피치 코칭 — 녹음, 구간 듣기, 축 해금.",
+  icons: { icon: "/favicon.svg" },
 };
+
+const ASSET_VERSION = "20260509g";
 
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+        <link rel="stylesheet" href={`/styles.css?v=${ASSET_VERSION}`} />
+      </head>
+      <body>
+        {children}
+        <Script src={`/app.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
+      </body>
     </html>
   );
 }

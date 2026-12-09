@@ -237,123 +237,130 @@ function request(port, method, urlPath, { headers = {}, body } = {}) {
   });
 }
 
-const asyncChecks = [];
-
-asyncChecks.push(
-  check("HTTP: /data and store.json are not statically served", async () => {
-    const dataFile = path.join(ROOT, "data", "store.json");
-    await fs.mkdir(path.dirname(dataFile), { recursive: true });
-    await fs.writeFile(dataFile, JSON.stringify({ probe: true }), "utf8");
-    await withServer(async (port) => {
-      const blocked = await request(port, "GET", "/data/store.json");
-      assert.equal(blocked.status, 404);
-      const libLeak = await request(port, "GET", "/lib/store.js");
-      assert.equal(libLeak.status, 404);
-      const serverLeak = await request(port, "GET", "/server.js");
-      assert.equal(serverLeak.status, 404);
-      const ui = await request(port, "GET", "/");
-      assert.equal(ui.status, 200);
-      assert.ok(ui.body.toString("utf8").includes("html"));
-    });
-  })
-);
-
-asyncChecks.push(
-  check("HTTP: history/takes require session ownership", async () => {
-    _resetSessionsForTests();
-    await withServer(async (port) => {
-      const noAuth = await request(port, "GET", "/api/history/u_victim");
-      assert.equal(noAuth.status, 401);
-
-      const start = await request(port, "POST", "/api/session/start", {
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
+// Deferred factories — must not start until awaited (shared IP rate limiters).
+const httpChecks = [
+  [
+    "HTTP: /data and store.json are not statically served",
+    async () => {
+      const dataFile = path.join(ROOT, "data", "store.json");
+      await fs.mkdir(path.dirname(dataFile), { recursive: true });
+      await fs.writeFile(dataFile, JSON.stringify({ probe: true }), "utf8");
+      await withServer(async (port) => {
+        const blocked = await request(port, "GET", "/data/store.json");
+        assert.equal(blocked.status, 404);
+        const libLeak = await request(port, "GET", "/lib/store.js");
+        assert.equal(libLeak.status, 404);
+        const serverLeak = await request(port, "GET", "/server.js");
+        assert.equal(serverLeak.status, 404);
+        const ui = await request(port, "GET", "/");
+        assert.equal(ui.status, 200);
+        assert.ok(ui.body.toString("utf8").includes("html"));
       });
-      assert.equal(start.status, 200);
-      const setCookie = start.headers["set-cookie"];
-      assert.ok(setCookie);
-      const cookie = Array.isArray(setCookie) ? setCookie[0] : setCookie;
-      const sidPair = cookie.split(";")[0];
-      const me = JSON.parse(start.body.toString("utf8"));
+    },
+  ],
+  [
+    "HTTP: history/takes require session ownership",
+    async () => {
+      _resetSessionsForTests();
+      await withServer(async (port) => {
+        const noAuth = await request(port, "GET", "/api/history/u_victim");
+        assert.equal(noAuth.status, 401);
 
-      const own = await request(port, "GET", `/api/history/${me.userId}`, {
-        headers: { Cookie: sidPair },
-      });
-      assert.equal(own.status, 200);
-
-      const other = await request(port, "GET", "/api/history/u_victim", {
-        headers: { Cookie: sidPair },
-      });
-      assert.equal(other.status, 403);
-    });
-  })
-);
-
-asyncChecks.push(
-  check("HTTP: TTS GET refuses foreign owner filename (IDOR)", async () => {
-    _resetSessionsForTests();
-    await withServer(async (port) => {
-      const start = await request(port, "POST", "/api/session/start", {
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
-      });
-      assert.equal(start.status, 200);
-      const cookie = (Array.isArray(start.headers["set-cookie"])
-        ? start.headers["set-cookie"][0]
-        : start.headers["set-cookie"]
-      ).split(";")[0];
-
-      const foreign = await request(port, "GET", "/api/tts/ref_u_other_deadbeef.mp3", {
-        headers: { Cookie: cookie },
-      });
-      assert.equal(foreign.status, 403);
-
-      const clipForeign = await request(
-        port,
-        "GET",
-        "/api/clips/clip_u_other_deadbeef.mp3",
-        { headers: { Cookie: cookie } }
-      );
-      assert.equal(clipForeign.status, 403);
-    });
-  })
-);
-
-asyncChecks.push(
-  check("HTTP: /api/session/start is rate-limited", async () => {
-    _resetSessionsForTests();
-    const prev = process.env.RATE_LIMIT_SESSION_START_MAX;
-    process.env.RATE_LIMIT_SESSION_START_MAX = "2";
-    await withServer(async (port) => {
-      const statuses = [];
-      for (let i = 0; i < 3; i++) {
-        const res = await request(port, "POST", "/api/session/start", {
+        const start = await request(port, "POST", "/api/session/start", {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
         });
-        statuses.push(res.status);
-      }
-      assert.deepEqual(statuses, [200, 200, 429]);
-    });
-    if (prev == null) delete process.env.RATE_LIMIT_SESSION_START_MAX;
-    else process.env.RATE_LIMIT_SESSION_START_MAX = prev;
-  })
-);
+        assert.equal(start.status, 200);
+        const setCookie = start.headers["set-cookie"];
+        assert.ok(setCookie);
+        const cookie = Array.isArray(setCookie) ? setCookie[0] : setCookie;
+        const sidPair = cookie.split(";")[0];
+        const me = JSON.parse(start.body.toString("utf8"));
 
-asyncChecks.push(
-  check("HTTP: /api/tts requires session (401 before abuse)", async () => {
-    await withServer(async (port) => {
-      const res = await request(port, "POST", "/api/tts", {
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: "안녕하세요" }),
+        const own = await request(port, "GET", `/api/history/${me.userId}`, {
+          headers: { Cookie: sidPair },
+        });
+        assert.equal(own.status, 200);
+
+        const other = await request(port, "GET", "/api/history/u_victim", {
+          headers: { Cookie: sidPair },
+        });
+        assert.equal(other.status, 403);
       });
-      assert.equal(res.status, 401);
-    });
-  })
-);
+    },
+  ],
+  [
+    "HTTP: TTS GET refuses foreign owner filename (IDOR)",
+    async () => {
+      _resetSessionsForTests();
+      await withServer(async (port) => {
+        const start = await request(port, "POST", "/api/session/start", {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
+        });
+        assert.equal(start.status, 200);
+        const cookie = (Array.isArray(start.headers["set-cookie"])
+          ? start.headers["set-cookie"][0]
+          : start.headers["set-cookie"]
+        ).split(";")[0];
 
-// Sequential — shared in-memory rate limiters key by IP on one process.
-for (const p of asyncChecks.filter(Boolean)) {
-  await p;
+        const foreign = await request(
+          port,
+          "GET",
+          "/api/tts/ref_u_other_deadbeef.mp3",
+          { headers: { Cookie: cookie } }
+        );
+        assert.equal(foreign.status, 403);
+
+        const clipForeign = await request(
+          port,
+          "GET",
+          "/api/clips/clip_u_other_deadbeef.mp3",
+          { headers: { Cookie: cookie } }
+        );
+        assert.equal(clipForeign.status, 403);
+      });
+    },
+  ],
+  [
+    "HTTP: /api/session/start is rate-limited",
+    async () => {
+      _resetSessionsForTests();
+      const prev = process.env.RATE_LIMIT_SESSION_START_MAX;
+      process.env.RATE_LIMIT_SESSION_START_MAX = "2";
+      try {
+        await withServer(async (port) => {
+          const statuses = [];
+          for (let i = 0; i < 3; i++) {
+            const res = await request(port, "POST", "/api/session/start", {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
+            });
+            statuses.push(res.status);
+          }
+          assert.deepEqual(statuses, [200, 200, 429]);
+        });
+      } finally {
+        if (prev == null) delete process.env.RATE_LIMIT_SESSION_START_MAX;
+        else process.env.RATE_LIMIT_SESSION_START_MAX = prev;
+      }
+    },
+  ],
+  [
+    "HTTP: /api/tts requires session (401 before abuse)",
+    async () => {
+      await withServer(async (port) => {
+        const res = await request(port, "POST", "/api/tts", {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: "안녕하세요" }),
+        });
+        assert.equal(res.status, 401);
+      });
+    },
+  ],
+];
+
+for (const [name, fn] of httpChecks) {
+  await check(name, fn);
 }
 console.log(`\nsecurity tests done (${passed} assertions logged)`);

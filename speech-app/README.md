@@ -19,7 +19,7 @@ npm test
 
 브라우저: [http://127.0.0.1:8787](http://127.0.0.1:8787)
 
-Grok Build 게시는 **Next.js**로 빌드됩니다. 루트 `index.html`만 있는 정적 배포는 `/api/*`가 404가 되므로, `app/api/[[...path]]` 웹 핸들러가 Express 파이프라인을 호출합니다.
+Grok Build 게시는 **Next.js** (`vercel.json` framework=nextjs)로 빌드됩니다. **`public/index.html`을 두지 마세요** — 있으면 호스트가 정적 SPA로 분류해 `/api/*`가 HTML/405가 됩니다. UI는 `app/page.js`, 자산은 `public/{app.js,styles.css,favicon.svg}`, API는 `app/api/**` (+ Express 어댑터).
 
 ## 환경 변수
 
