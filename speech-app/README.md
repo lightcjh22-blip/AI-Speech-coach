@@ -11,11 +11,15 @@
 ```bash
 cd speech-app
 npm install
-npm start
+npm run dev      # Next.js (publish host와 동일: /api/* 웹 핸들러)
+npm run build && npm start
+npm run start:express   # 로컬 전용 Express (테스트·디버그)
 npm test
 ```
 
 브라우저: [http://127.0.0.1:8787](http://127.0.0.1:8787)
+
+Grok Build 게시는 **Next.js**로 빌드됩니다. 루트 `index.html`만 있는 정적 배포는 `/api/*`가 404가 되므로, `app/api/[[...path]]` 웹 핸들러가 Express 파이프라인을 호출합니다.
 
 ## 환경 변수
 
@@ -26,7 +30,8 @@ npm test
 | `ETRI_ACCESS_KEY` | 아니오 | 낭독(scripted) 발음평가만. 없으면 held. 자유답변은 호출 안 함 |
 | `ETRI_API_URL` | 아니오 | 기본 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor` |
 | `PORT` | 아니오 | 기본 `8787` |
-| `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (기본 `speech-app/data`, 정적 서빙 제외) |
+| `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (로컬 기본 `speech-app/data`, 게시 호스트는 `/tmp/…`) |
+| `SESSION_SECRET` | 아니오 | 세션 쿠키 서명 (없으면 `CURSOR_APP_ID` 또는 로컬 개발용 기본값) |
 | `RATE_LIMIT_ANALYZE_MAX` | 아니오 | `/api/analyze` 분당 한도 (기본 10) |
 | `RATE_LIMIT_TTS_MAX` | 아니오 | `/api/tts` 분당 한도 (기본 20) |
 
@@ -65,8 +70,9 @@ Cursor 게시 앱: Secrets에 `ETRI_ACCESS_KEY` 추가 후 앱에 bind. 값은 �
 
 ```
 speech-app/
-  server.js
-  app.js / index.html / styles.css
+  server.js              # Express pipeline (also used by Next API adapter)
+  app/api/[[...path]]    # Next.js web handlers for Grok Build publish
+  public/                # index.html, app.js, styles.css, favicon.svg
   lib/
     elevenlabs.js   # Scribe STT + TTS
     stt.js          # ElevenLabs → Whisper → mock

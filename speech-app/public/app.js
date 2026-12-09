@@ -242,10 +242,10 @@
       setStatus("");
     } catch (err) {
       console.warn(err);
-      setStatus("서버에 연결할 수 없습니다. npm start 후 다시 시도하세요.");
+      setStatus("서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.");
       appendMessage(
         "ai",
-        `<p>백엔드에 연결하지 못했습니다. <code>cd speech-app && npm start</code> 후 새로고침해 주세요.</p>`,
+        `<p>백엔드에 연결하지 못했습니다. 새로고침 후에도 계속되면 관리자에게 알려 주세요.</p>`,
         "시스템"
       );
     }

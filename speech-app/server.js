@@ -38,17 +38,22 @@ import {
   clearSession,
 } from "./lib/session.js";
 import { rateLimit } from "./lib/rateLimit.js";
+import { resolveDataDir } from "./lib/dataDir.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509d";
-/** Runtime data stays under speech-app/data but is never statically served. */
-const DATA_DIR = process.env.SPEECH_DATA_DIR || path.join(__dirname, "data");
+const ASSET_VERSION = "20260509e";
+/** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
+const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const WAV_DIR = path.join(DATA_DIR, "wav");
 const CLIPS_DIR = path.join(DATA_DIR, "clips");
 const TTS_DIR = path.join(DATA_DIR, "tts");
 const TAKES_DIR = path.join(DATA_DIR, "takes");
+/** UI lives in public/ for Next.js publish; fall back to package root for older layouts. */
+const PUBLIC_DIR = existsSync(path.join(__dirname, "public", "index.html"))
+  ? path.join(__dirname, "public")
+  : __dirname;
 
 /** Only these UI assets may be served from disk (no express.static on app root). */
 const PUBLIC_ASSETS = {
@@ -629,10 +634,10 @@ app.get("/api/clips/:filename", requireSession(), async (req, res) => {
   res.sendFile(filePath);
 });
 
-// Allowlisted public UI only — never express.static(__dirname)
+// Allowlisted public UI only — never express.static on package root / data / lib
 app.get(Object.keys(PUBLIC_ASSETS), (req, res) => {
   const rel = PUBLIC_ASSETS[req.path] || PUBLIC_ASSETS["/"];
-  const filePath = path.join(__dirname, rel);
+  const filePath = path.join(PUBLIC_DIR, rel);
   if (/\.(js|css)$/.test(rel)) {
     res.setHeader("Cache-Control", "no-cache");
   }

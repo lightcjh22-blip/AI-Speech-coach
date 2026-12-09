@@ -1,12 +1,14 @@
 {
   "name": "speech-coach",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Korean speech coaching pipeline — ElevenLabs STT/TTS, OpenAI coaching, local acoustics, five-axis unlock",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "dev": "next dev -H 0.0.0.0 -p 8787",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0 -p ${PORT:-8787}",
+    "start:express": "node server.js",
     "test": "node test/pipeline.test.js && node test/security.test.js"
   },
   "engines": {
@@ -14,6 +16,9 @@
   },
   "dependencies": {
     "express": "^4.21.2",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

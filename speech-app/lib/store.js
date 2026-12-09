@@ -4,12 +4,11 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { computeAxes, newlyUnlockedAxes, AXIS_IDS } from "./axes.js";
+import { resolveDataDir } from "./dataDir.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = process.env.SPEECH_DATA_DIR || path.join(__dirname, "..", "data");
+const DATA_DIR = resolveDataDir();
 const STORE_PATH = path.join(DATA_DIR, "store.json");
 
 /** @type {{ users: Record<string, object> } | null} */

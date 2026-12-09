@@ -1,15 +1,49 @@
 /**
- * MVP httpOnly cookie session → server-owned userId.
+ * httpOnly signed cookie session → server-owned userId.
+ * Stateless seal so serverless / multi-instance hosts keep ownership.
  * Client-supplied userId is never trusted for ownership.
  */
 
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 export const SESSION_COOKIE = "speech_sid";
 const DEFAULT_MAX_AGE_SEC = 60 * 60 * 24 * 14; // 14 days
 
-/** @type {Map<string, { userId: string, createdAt: number }>} */
-const sessions = new Map();
+function sessionSecret() {
+  return (
+    process.env.SESSION_SECRET ||
+    process.env.CURSOR_APP_ID ||
+    "speech-coach-dev-session-v1"
+  );
+}
+
+function seal(payload) {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = createHmac("sha256", sessionSecret()).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function unseal(token) {
+  if (!token || typeof token !== "string") return null;
+  const idx = token.lastIndexOf(".");
+  if (idx <= 0) return null;
+  const body = token.slice(0, idx);
+  const sig = token.slice(idx + 1);
+  if (!body || !sig) return null;
+  const expected = createHmac("sha256", sessionSecret()).update(body).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!data || typeof data.userId !== "string" || !data.userId) return null;
+    const maxAgeMs = (Number(process.env.SESSION_MAX_AGE_SEC) || DEFAULT_MAX_AGE_SEC) * 1000;
+    if (data.createdAt && Date.now() - Number(data.createdAt) > maxAgeMs) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
 
 export function parseCookies(header) {
   const out = Object.create(null);
@@ -37,7 +71,9 @@ export function getSessionId(req) {
 export function getSession(req) {
   const sid = getSessionId(req);
   if (!sid) return null;
-  return sessions.get(sid) || null;
+  const data = unseal(sid);
+  if (!data?.userId) return null;
+  return { userId: data.userId, createdAt: data.createdAt || 0 };
 }
 
 /**
@@ -49,9 +85,7 @@ export function getSessionUserId(req) {
 }
 
 export function createSession(userId) {
-  const sid = randomUUID();
-  sessions.set(sid, { userId: String(userId), createdAt: Date.now() });
-  return sid;
+  return seal({ userId: String(userId), createdAt: Date.now() });
 }
 
 /**
@@ -72,8 +106,6 @@ export function ensureSession(req, res) {
 }
 
 export function clearSession(req, res) {
-  const sid = getSessionId(req);
-  if (sid) sessions.delete(sid);
   const secure = cookieSecure(req);
   res.setHeader(
     "Set-Cookie",
@@ -139,7 +171,7 @@ export function requireSession({ matchParam } = {}) {
   };
 }
 
-/** Test helper — clear in-memory sessions */
+/** Test helper — signed cookies need no server map; kept for API compat */
 export function _resetSessionsForTests() {
-  sessions.clear();
+  /* no-op: sessions are sealed in the cookie */
 }
