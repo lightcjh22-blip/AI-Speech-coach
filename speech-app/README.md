@@ -37,11 +37,14 @@ Grok Build 게시는 **Next.js** (`vercel.json` framework=nextjs)로 빌드됩�
 | `RATE_LIMIT_SESSION_START_MAX` | 아니오 | `/api/session/start` 분당 한도 (기본 10, IP 키) |
 | `RATE_LIMIT_SCRIPTS_NEXT_MAX` | 아니오 | `/api/scripts/next` 분당 한도 (기본 30, 세션 키) |
 | `RATE_LIMIT_ANALYZE_MAX` | 아니오 | `/api/analyze` 분당 한도 (기본 6, 세션 키) |
+| `RATE_LIMIT_ACOUSTICS_MEASURE_MAX` | 아니오 | `/api/acoustics/measure` 분당 한도 (기본 8, IP 키) |
 | `RATE_LIMIT_TTS_MAX` | 아니오 | `/api/tts` 분당 한도 (기본 15, 세션 키) |
+| `ANALYSIS_WORKER_URL` | 아니오 | 원격 음향 워커 베이스 URL. 미설정 시 기본 `https://speech-acoustics.apps.grok.bot` (로컬 Parselmouth 없을 때). 끄려면 빈 값이 아니라 로컬 엔진을 쓰거나 URL을 덮어씀 |
+| `ANALYSIS_WORKER_SECRET` | 아니오 | 선택 공유 비밀. 설정 시 워커/`x-analysis-secret` 일치 필요. **미설정이어도 측정 API는 세션으로 계속 사용 가능**(닫지 않음) |
 
-Published app: Cursor secrets로 `SESSION_SECRET` · `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` 바인딩. API 키 없이도 mock으로 동작하지만 `SESSION_SECRET`은 필수입니다.
+Published app: Cursor secrets로 `SESSION_SECRET` · `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` · (선택) `ANALYSIS_WORKER_URL`/`ANALYSIS_WORKER_SECRET` 바인딩. API 키 없이도 mock으로 동작하지만 `SESSION_SECRET`은 필수입니다.
 
-보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 서명 쿠키가 `userId` 소유권. TTS/클립 파일명에 소유자 인코딩 + GET 검증(IDOR 차단). `/api/session/start`·`/api/scripts/next`·`/api/analyze`·`/api/tts` 레이트리밋. Next 어댑터는 `x-forwarded-for`로 `req.ip` 설정.
+보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 서명 쿠키가 `userId` 소유권. TTS/클립 파일명에 소유자 인코딩 + GET 검증(IDOR 차단). `/api/session/start`·`/api/scripts/next`·`/api/analyze`·`/api/acoustics/measure`·`/api/tts` 레이트리밋. `/api/acoustics/measure`는 세션 또는 워커 비밀로 열어둠(비밀 없다고 비활성 안 함). 게시 호스트에 Python이 없으면 음향 측정 오디오가 기본 워커(`speech-acoustics`)로 전달될 수 있음 — STT/GPT/ETRI와 같은 서버 측 처리. Next 어댑터는 `x-forwarded-for`로 `req.ip` 설정.
 
 ### ETRI env 설정
 

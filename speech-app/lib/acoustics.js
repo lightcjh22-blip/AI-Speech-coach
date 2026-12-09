@@ -81,14 +81,13 @@ export async function parselmouthAvailable() {
 }
 
 /**
- * Default Grok Build slug for the Parselmouth measure worker when the
- * publish host has no system Python and no bundled runtime in-pack.
- * Override with ANALYSIS_WORKER_URL.
+ * Default remote Parselmouth worker when local Python is unavailable.
+ * Override with ANALYSIS_WORKER_URL. Optional ANALYSIS_WORKER_SECRET header.
  */
 const DEFAULT_ANALYSIS_WORKER_URL = "https://speech-acoustics.apps.grok.bot";
 
 /**
- * Optional remote analysis worker (ANALYSIS_WORKER_URL or default slug).
+ * Optional remote analysis worker (explicit URL or default speech-acoustics).
  * @param {string} wavPath
  * @param {object} ctx
  */
@@ -357,8 +356,8 @@ export async function measureRecording(wavPath, ctx = {}) {
 }
 
 /**
- * Prefer in-process Parselmouth/Praat, then ANALYSIS_WORKER_URL (or default
- * speech-acoustics worker), then local_dsp for F0/intensity only.
+ * Prefer in-process Parselmouth/Praat, then explicit ANALYSIS_WORKER_URL
+ * (+ secret), then local_dsp for F0/intensity only.
  */
 async function measureAdvancedAcoustics(wavPath, ctx) {
   const deferred = {

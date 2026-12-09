@@ -115,6 +115,13 @@ const analyzeLimiter = rateLimit({
   keyFn: sessionOrIpKey,
 });
 
+const acousticsMeasureLimiter = rateLimit({
+  windowMs: 60_000,
+  max: () => Number(process.env.RATE_LIMIT_ACOUSTICS_MEASURE_MAX) || 8,
+  message: "acoustics measure rate limit exceeded",
+  keyFn: (req) => req.ip || req.socket?.remoteAddress || "anon",
+});
+
 const ttsLimiter = rateLimit({
   windowMs: 60_000,
   max: () => Number(process.env.RATE_LIMIT_TTS_MAX) || 15,
@@ -128,6 +135,7 @@ export function _resetApiRateLimitsForTests() {
     sessionStartLimiter,
     scriptsNextLimiter,
     analyzeLimiter,
+    acousticsMeasureLimiter,
     ttsLimiter,
   ]) {
     if (typeof mw.reset === "function") mw.reset();
@@ -203,63 +211,73 @@ app.get("/api/health", async (_req, res) => {
 });
 
 /**
- * Acoustics-only worker endpoint (Parselmouth/Praat/local_dsp).
- * Optional gate: ANALYSIS_WORKER_SECRET via x-analysis-secret.
- * Does not touch STT / ETRI / GPT.
+ * Acoustics-only measure endpoint (Parselmouth/Praat/local_dsp).
+ * Stays available: session cookie OR matching ANALYSIS_WORKER_SECRET.
+ * Rate-limited. Does not touch STT / ETRI / GPT. Never disabled when secret unset.
  */
-app.post("/api/acoustics/measure", upload.single("audio"), async (req, res) => {
-  const expected = process.env.ANALYSIS_WORKER_SECRET?.trim();
-  if (expected && req.get("x-analysis-secret") !== expected) {
-    return res.status(401).json({ ok: false, reason: "unauthorized" });
-  }
-  const uploaded = req.file;
-  if (!uploaded) {
-    return res.status(400).json({ ok: false, reason: "audio required" });
-  }
-  try {
-    let ctx = {};
+app.post(
+  "/api/acoustics/measure",
+  acousticsMeasureLimiter,
+  async (req, res, next) => {
+    const expected = process.env.ANALYSIS_WORKER_SECRET?.trim();
+    const provided = req.get("x-analysis-secret") || "";
+    if (expected && provided === expected) {
+      return next();
+    }
+    // Keep API open for signed-in users (do not shut it when secret unset)
+    return requireSession()(req, res, next);
+  },
+  upload.single("audio"),
+  async (req, res) => {
+    const uploaded = req.file;
+    if (!uploaded) {
+      return res.status(400).json({ ok: false, reason: "audio required" });
+    }
     try {
-      ctx = JSON.parse(String(req.body?.context || "{}"));
-    } catch {
-      ctx = {};
-    }
-    const wav = await toMonoWav(uploaded.path, WAV_DIR);
-    if (!wav.ok || !wav.wavPath) {
-      return res.status(422).json({
-        ok: false,
-        reason: "wav conversion failed",
-        via: wav.via || null,
+      let ctx = {};
+      try {
+        ctx = JSON.parse(String(req.body?.context || "{}"));
+      } catch {
+        ctx = {};
+      }
+      const wav = await toMonoWav(uploaded.path, WAV_DIR);
+      if (!wav.ok || !wav.wavPath) {
+        return res.status(422).json({
+          ok: false,
+          reason: "wav conversion failed",
+          via: wav.via || null,
+        });
+      }
+      const measured = await measureRecording(wav.wavPath, {
+        script: ctx.script || "",
+        transcript: ctx.transcript || "",
+        words: ctx.words || [],
+        mode: ctx.mode || "read",
+        speechStart: ctx.speechStart,
+        speechEnd: ctx.speechEnd,
+        vowelHint: ctx.vowelHint || null,
+        genderGroup: ctx.genderGroup || null,
       });
+      res.json({
+        ok: measured.valid,
+        engine:
+          measured.observations?.formants?.engine ||
+          measured.observations?.pitch?.engine ||
+          null,
+        pitch: measured.observations?.pitch || null,
+        intensity: measured.observations?.intensityPraat || null,
+        formants: measured.observations?.formants || null,
+        observations: measured.observations,
+        stages: measured.stages,
+      });
+    } catch (err) {
+      console.error("[acoustics/measure]", err);
+      res.status(500).json({ ok: false, reason: String(err.message || err) });
+    } finally {
+      await safeUnlink(uploaded?.path);
     }
-    const measured = await measureRecording(wav.wavPath, {
-      script: ctx.script || "",
-      transcript: ctx.transcript || "",
-      words: ctx.words || [],
-      mode: ctx.mode || "read",
-      speechStart: ctx.speechStart,
-      speechEnd: ctx.speechEnd,
-      vowelHint: ctx.vowelHint || null,
-      genderGroup: ctx.genderGroup || null,
-    });
-    res.json({
-      ok: measured.valid,
-      engine:
-        measured.observations?.formants?.engine ||
-        measured.observations?.pitch?.engine ||
-        null,
-      pitch: measured.observations?.pitch || null,
-      intensity: measured.observations?.intensityPraat || null,
-      formants: measured.observations?.formants || null,
-      observations: measured.observations,
-      stages: measured.stages,
-    });
-  } catch (err) {
-    console.error("[acoustics/measure]", err);
-    res.status(500).json({ ok: false, reason: String(err.message || err) });
-  } finally {
-    await safeUnlink(uploaded?.path);
   }
-});
+);
 
 app.get("/api/vowels", (_req, res) => {
   res.json({ source: "Yoon & Kang 2014", unit: "Hz", vowels: vowelTableForUi() });

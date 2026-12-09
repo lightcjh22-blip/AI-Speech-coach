@@ -12,9 +12,12 @@ function envFlag(name) {
   return Boolean(process.env[name]?.trim());
 }
 
-/** True when remote Parselmouth worker is configured (env or default slug). */
+/** True when a remote Parselmouth worker URL is available (env or default). */
 export function analysisWorkerConfigured() {
-  return true; // DEFAULT_ANALYSIS_WORKER_URL in acoustics.js always available
+  return Boolean(
+    process.env.ANALYSIS_WORKER_URL?.trim() ||
+      "https://speech-acoustics.apps.grok.bot"
+  );
 }
 
 /**
