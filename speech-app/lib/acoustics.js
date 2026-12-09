@@ -80,10 +80,14 @@ export async function parselmouthAvailable() {
   return false;
 }
 
+/** Known public acoustics worker — used only to rewrite a mis-set coach self-URL. */
+const SPEECH_ACOUSTICS_WORKER_HOST = "https://speech-acoustics.apps.grok.bot";
+
 /**
  * Resolve remote measure endpoint from ANALYSIS_WORKER_URL only.
- * No default third-party host — unset means local engines / deferred only.
- * Rejects coach self-URL mistakes that 404 as `{"error":"not found"}`.
+ * Unset → no remote upload (local / deferred). When set but pointed at the
+ * coach app (common misbind), rewrite to the acoustics worker host so
+ * measure does not 404 / silently skip.
  * @returns {string|null}
  */
 export function resolveAnalysisWorkerEndpoint() {
@@ -93,9 +97,10 @@ export function resolveAnalysisWorkerEndpoint() {
   try {
     const u = new URL(base);
     const host = u.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1") return null;
     // Never call the coach app as the acoustics worker
-    if (host.includes("speech-coach") || host === "localhost" || host === "127.0.0.1") {
-      return null;
+    if (host.includes("speech-coach")) {
+      base = SPEECH_ACOUSTICS_WORKER_HOST;
     }
   } catch {
     return null;

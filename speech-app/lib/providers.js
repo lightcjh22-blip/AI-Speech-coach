@@ -12,8 +12,9 @@ function envFlag(name) {
   return Boolean(process.env[name]?.trim());
 }
 
-/** True when ANALYSIS_WORKER_URL is explicitly set (no implicit default host). */
+/** True when a resolvable ANALYSIS_WORKER_URL is set (coach self-URL rewrites to acoustics). */
 export function analysisWorkerConfigured() {
+  // Lazy import avoided — keep sync: URL present is enough for status; resolve may rewrite.
   return Boolean(process.env.ANALYSIS_WORKER_URL?.trim());
 }
 
