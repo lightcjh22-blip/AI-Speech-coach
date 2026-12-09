@@ -14,8 +14,13 @@ export async function GET() {
     const { resolveAihubBundlePath, resolveFfmpegStaticPath } = await import(
       "../../../lib/bundlePaths.js"
     );
+    const {
+      ensureParselmouthRuntime,
+      resolveParselmouthBundlePath,
+    } = await import("../../../lib/parselmouthRuntime.js");
     const providers = await providerStatusAsync();
     const aihub = await ensureAihubIndexFromBundle();
+    const pmRt = await ensureParselmouthRuntime();
     const bundlePath = resolveAihubBundlePath();
     const ffStatic = resolveFfmpegStaticPath();
     return Response.json({
@@ -27,6 +32,8 @@ export async function GET() {
       ffmpegBin: resolveFfmpegBin(),
       ffmpegStaticFound: Boolean(ffStatic),
       parselmouth: providers.parselmouth,
+      parselmouthRuntime: pmRt,
+      parselmouthBundleFound: Boolean(resolveParselmouthBundlePath()),
       formants: providers.formants,
       aihubIndex: {
         ready: aihub.ok,

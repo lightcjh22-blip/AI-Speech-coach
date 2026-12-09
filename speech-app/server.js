@@ -28,6 +28,7 @@ import { toMonoWav, ffmpegAvailable, resolveFfmpegBin } from "./lib/audio.js";
 import { measureRecording, parselmouthAvailable } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { resolveAihubBundlePath, resolveFfmpegStaticPath } from "./lib/bundlePaths.js";
+import { ensureParselmouthRuntime, resolveParselmouthBundlePath } from "./lib/parselmouthRuntime.js";
 import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
@@ -60,7 +61,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509p";
+const ASSET_VERSION = "20260509q";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -186,6 +187,8 @@ app.get("/api/health", async (_req, res) => {
     ffmpegBin: resolveFfmpegBin(),
     ffmpegStaticFound: Boolean(resolveFfmpegStaticPath()),
     parselmouth: await parselmouthAvailable(),
+    parselmouthRuntime: await ensureParselmouthRuntime(),
+    parselmouthBundleFound: Boolean(resolveParselmouthBundlePath()),
     formants: providers.formants,
     aihubIndex: {
       ready: aihub.ok,
@@ -197,6 +200,65 @@ app.get("/api/health", async (_req, res) => {
     analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
     ts: new Date().toISOString(),
   });
+});
+
+/**
+ * Acoustics-only worker endpoint (Parselmouth/Praat/local_dsp).
+ * Optional gate: ANALYSIS_WORKER_SECRET via x-analysis-secret.
+ * Does not touch STT / ETRI / GPT.
+ */
+app.post("/api/acoustics/measure", upload.single("audio"), async (req, res) => {
+  const expected = process.env.ANALYSIS_WORKER_SECRET?.trim();
+  if (expected && req.get("x-analysis-secret") !== expected) {
+    return res.status(401).json({ ok: false, reason: "unauthorized" });
+  }
+  const uploaded = req.file;
+  if (!uploaded) {
+    return res.status(400).json({ ok: false, reason: "audio required" });
+  }
+  try {
+    let ctx = {};
+    try {
+      ctx = JSON.parse(String(req.body?.context || "{}"));
+    } catch {
+      ctx = {};
+    }
+    const wav = await toMonoWav(uploaded.path, WAV_DIR);
+    if (!wav.ok || !wav.wavPath) {
+      return res.status(422).json({
+        ok: false,
+        reason: "wav conversion failed",
+        via: wav.via || null,
+      });
+    }
+    const measured = await measureRecording(wav.wavPath, {
+      script: ctx.script || "",
+      transcript: ctx.transcript || "",
+      words: ctx.words || [],
+      mode: ctx.mode || "read",
+      speechStart: ctx.speechStart,
+      speechEnd: ctx.speechEnd,
+      vowelHint: ctx.vowelHint || null,
+      genderGroup: ctx.genderGroup || null,
+    });
+    res.json({
+      ok: measured.valid,
+      engine:
+        measured.observations?.formants?.engine ||
+        measured.observations?.pitch?.engine ||
+        null,
+      pitch: measured.observations?.pitch || null,
+      intensity: measured.observations?.intensityPraat || null,
+      formants: measured.observations?.formants || null,
+      observations: measured.observations,
+      stages: measured.stages,
+    });
+  } catch (err) {
+    console.error("[acoustics/measure]", err);
+    res.status(500).json({ ok: false, reason: String(err.message || err) });
+  } finally {
+    await safeUnlink(uploaded?.path);
+  }
 });
 
 app.get("/api/vowels", (_req, res) => {
@@ -817,8 +879,8 @@ app.post(
 });
 
 /**
- * Re-analyze an existing take in place: reuse transcript/words, refresh
- * WAV→acoustics→ETRI (scripted). Does not append a new take (no double count).
+ * Re-analyze acoustics only for an existing take: reuse transcript/words/ETRI/GPT.
+ * WAV→Parselmouth/local_dsp only. Does not append a new take (no double count).
  */
 app.post(
   "/api/takes/:userId/:takeId/reanalyze",
@@ -835,7 +897,6 @@ app.post(
 
       const practiceMode = take.practiceMode || "read";
       const scriptText = take.scriptText || "";
-      const question = take.question || "";
       const genderGroup =
         req.body?.genderGroup === "male" || req.body?.genderGroup === "female"
           ? req.body.genderGroup
@@ -899,7 +960,7 @@ app.post(
         reason: acoustics.reason,
       };
 
-      const alignment = alignScript({
+      const alignment = take.alignment || alignScript({
         script: scriptText,
         transcript: take.transcript || "",
         mode: practiceMode,
@@ -907,36 +968,19 @@ app.post(
       });
       stages.align = { ok: true, ms: 0, reusedTranscript: true };
 
-      const tEtri = Date.now();
-      let etri = take.etri && take.etri.status === "valid" ? take.etri : null;
-      if (etri) {
-        stages.etri = {
-          ok: true,
-          ms: 0,
-          status: etri.status,
-          reused: true,
-        };
-      } else if (practiceMode === "free") {
-        etri = {
-          status: "skipped",
-          reason: "자유답변 — ETRI 낭독 평가 대상 아님",
-          takeId,
-        };
-        stages.etri = { ok: false, ms: Date.now() - tEtri, status: etri.status };
-      } else {
-        etri = await evaluatePronunciation({
-          wavPath,
-          script: scriptText || question,
-          takeId,
-          mode: practiceMode,
-        });
-        stages.etri = {
-          ok: etri.status === "valid",
-          ms: Date.now() - tEtri,
-          status: etri.status,
-          reused: false,
-        };
-      }
+      // Acoustics-only: never re-call ETRI / STT / GPT
+      const etri = take.etri || {
+        status: "skipped",
+        reason: "재분석은 음향만 — 기존 ETRI 없음",
+        takeId,
+      };
+      stages.etri = {
+        ok: etri.status === "valid",
+        ms: 0,
+        status: etri.status,
+        reused: true,
+        skippedRecall: true,
+      };
 
       const saved = await updateTakeInPlace(userId, takeId, {
         wavPath,
