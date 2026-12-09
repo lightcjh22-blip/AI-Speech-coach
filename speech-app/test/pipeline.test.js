@@ -37,6 +37,7 @@ import {
   PRECHANGE_JOB_PLACEHOLDERS,
 } from "../lib/occupations.js";
 import { nextSpoken, peekQueue, _resetQueues } from "../lib/scriptQueue.js";
+import { providerStatus } from "../lib/providers.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AIHUB_FIXTURE_DIR = path.join(__dirname, "fixtures", "aihub-interview");
@@ -254,6 +255,17 @@ const freeSkip = await evaluatePronunciation({
   takeId: "t_free",
   mode: "free",
 });
+check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
+  const s = providerStatus();
+  assert.ok(s.keys);
+  assert.equal(typeof s.keys.elevenlabs, "boolean");
+  assert.equal(typeof s.keys.openai, "boolean");
+  assert.equal(typeof s.keys.etri, "boolean");
+  assert.equal(typeof s.keys.session, "boolean");
+  assert.equal("etriUrl" in s, false);
+  assert.equal(s.formants, "deferred_without_praat");
+});
+
 check("ETRI free mode skips without calling network", () => {
   assert.equal(freeSkip.status, "skipped");
 });

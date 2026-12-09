@@ -146,6 +146,56 @@ export default function HomePage() {
             />
           </label>
 
+          <fieldset className="field field--situation">
+            <legend className="field__label">
+              모음 참조표 집단 (선택 · 음성으로 추정하지 않음)
+            </legend>
+            <div
+              className="situation-options"
+              role="radiogroup"
+              aria-label="참조표 집단"
+            >
+              <label className="chip">
+                <input
+                  type="radio"
+                  name="genderGroup"
+                  value=""
+                  defaultChecked
+                />
+                <span>선택 안 함</span>
+              </label>
+              <label className="chip">
+                <input type="radio" name="genderGroup" value="male" />
+                <span>남성 표</span>
+              </label>
+              <label className="chip">
+                <input type="radio" name="genderGroup" value="female" />
+                <span>여성 표</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <aside className="privacy-note" aria-label="개인정보·데이터 안내">
+            <p className="privacy-note__title">연습 데이터 안내</p>
+            <ul className="privacy-note__list">
+              <li>
+                녹음·전사·대본·나이/직군 등 연습 프로필이 이 앱 서버에
+                저장됩니다.
+              </li>
+              <li>
+                STT·TTS·코칭을 위해 ElevenLabs·OpenAI 등 외부 API로 음성이
+                전송될 수 있습니다. 키가 없으면 모의/폴백으로 동작합니다.
+              </li>
+              <li>
+                인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지
+                않도록 설계되어 있습니다.
+              </li>
+              <li>
+                모음 F1·F2(Praat) 로컬 측정은 현재 연결되지 않았습니다.
+              </li>
+            </ul>
+          </aside>
+
           <button type="submit" className="btn btn--primary btn--block">
             연습 시작
           </button>
@@ -254,7 +304,9 @@ export default function HomePage() {
             </button>
           </div>
           <p className="composer__hint">
-            마이크는 HTTPS 또는 localhost에서만 동작합니다.
+            마이크는 HTTPS 또는 localhost에서만 동작합니다. 보내면 녹음이
+            분석용으로 서버에 저장되며, 설정에 따라 외부 STT로 전송될 수
+            있습니다.
           </p>
         </footer>
       </section>

@@ -60,10 +60,18 @@
     modeBadge.textContent = label;
     modeBadge.dataset.mode = providers.mode;
     modeBadge.hidden = false;
+    const keys = providers.keys || {
+      elevenlabs: providers.hasElevenLabs,
+      openai: providers.hasApiKey,
+      etri: providers.hasEtri,
+    };
     modeBadge.title = [
-      providers.hasElevenLabs ? "ELEVENLABS_API_KEY" : "ElevenLabs 없음",
-      providers.hasApiKey ? "OPENAI_API_KEY" : "OpenAI 없음 → 코칭 폴백",
-      `ETRI=${providers.etri || "held"}`,
+      keys.elevenlabs ? "ElevenLabs 키 있음" : "ElevenLabs 없음",
+      keys.openai ? "OpenAI 키 있음" : "OpenAI 없음 → 코칭 폴백",
+      keys.etri ? "ETRI 키 있음" : "ETRI 보류",
+      providers.formants === "deferred_without_praat"
+        ? "Praat 미연결"
+        : `formants=${providers.formants || "?"}`,
     ].join(" · ");
   }
 
@@ -319,6 +327,7 @@
           practiceMode: profile.practiceMode,
           goal: profile.goal,
           experience: profile.experience || "",
+          genderGroup: profile.genderGroup || null,
         }),
       });
       if (!res.ok) {
@@ -663,6 +672,8 @@
       form.append("jobTitle", profile.jobTitle || profile.job || "");
       form.append("jobDuties", profile.jobDuties || "");
       form.append("goal", profile.goal || "");
+      form.append("experience", profile.experience || "");
+      if (profile.genderGroup) form.append("genderGroup", profile.genderGroup);
       form.append("situation", profile.situation);
       form.append("practiceMode", profile.practiceMode);
       if (frozenScript?.searchSource) {
@@ -805,6 +816,10 @@
       document.getElementById("occupation-hint")?.value.trim() || "";
     const goal = document.getElementById("goal").value.trim();
     const experience = document.getElementById("experience")?.value.trim() || "";
+    const genderRaw =
+      profileForm.querySelector('input[name="genderGroup"]:checked')?.value || "";
+    const genderGroup =
+      genderRaw === "male" || genderRaw === "female" ? genderRaw : null;
     const situation =
       profileForm.querySelector('input[name="situation"]:checked')?.value || "면접";
     let practiceMode = "read";
@@ -828,6 +843,7 @@
       practiceMode,
       goal,
       experience,
+      genderGroup,
     };
     startChat();
   });
