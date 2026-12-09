@@ -225,7 +225,11 @@
           goal: profile.goal,
         }),
       });
-      if (!res.ok) throw new Error(`session ${res.status}`);
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        const detail = errBody.code || errBody.error || res.status;
+        throw new Error(`session ${res.status}: ${detail}`);
+      }
       const data = await res.json();
       userId = data.userId;
       localStorage.setItem(USER_KEY, userId);
@@ -242,10 +246,18 @@
       setStatus("");
     } catch (err) {
       console.warn(err);
-      setStatus("서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요.");
+      const msg = String(err?.message || err);
+      const isConfig = /SESSION_SECRET|misconfigured|503/.test(msg);
+      setStatus(
+        isConfig
+          ? "서버 설정 오류입니다. 관리자에게 알려 주세요."
+          : "서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+      );
       appendMessage(
         "ai",
-        `<p>백엔드에 연결하지 못했습니다. 새로고침 후에도 계속되면 관리자에게 알려 주세요.</p>`,
+        isConfig
+          ? `<p>세션 서버 설정이 필요합니다. 새로고침 후에도 계속되면 관리자에게 알려 주세요.</p>`
+          : `<p>백엔드에 연결하지 못했습니다. 새로고침 후에도 계속되면 관리자에게 알려 주세요.</p>`,
         "시스템"
       );
     }

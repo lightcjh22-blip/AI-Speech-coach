@@ -13,11 +13,24 @@ export const dynamic = "force-dynamic";
 let secretChecked = false;
 
 async function handle(request) {
-  if (!secretChecked) {
-    assertSessionSecretAtBoot();
-    secretChecked = true;
+  try {
+    if (!secretChecked) {
+      assertSessionSecretAtBoot();
+      secretChecked = true;
+    }
+    return await dispatchToExpress(app, request);
+  } catch (err) {
+    const code = err?.code || "";
+    if (code === "SESSION_SECRET_MISSING" || code === "SESSION_SECRET_WEAK") {
+      console.error("[api]", err.message);
+      return Response.json(
+        { error: "server misconfigured", code },
+        { status: 503 }
+      );
+    }
+    console.error("[api]", err);
+    return Response.json({ error: "internal error" }, { status: 500 });
   }
-  return dispatchToExpress(app, request);
 }
 
 export const GET = handle;
