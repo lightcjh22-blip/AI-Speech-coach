@@ -1,37 +1,18 @@
 /**
- * Simple JSON file store for users + session history.
- * Accumulated summaries feed later coaching turns (context, not model training).
+ * JSON store: users, takes (isolated), axis unlock state, habit summary.
  */
 
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash, randomUUID } from "node:crypto";
+import { computeAxes, newlyUnlockedAxes, AXIS_IDS } from "./axes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.SPEECH_DATA_DIR || path.join(__dirname, "..", "data");
 const STORE_PATH = path.join(DATA_DIR, "store.json");
 
-/** @typedef {{ age: string, job: string, situation: string }} Profile */
-/** @typedef {{
- *   id: string,
- *   createdAt: string,
- *   script: string,
- *   transcript: string,
- *   feedbackText: string,
- *   habits: string[],
- *   clipLabels: string[],
- *   mode: "live" | "fallback"
- * }} SessionTurn */
-/** @typedef {{
- *   id: string,
- *   profile: Profile,
- *   createdAt: string,
- *   updatedAt: string,
- *   turns: SessionTurn[],
- *   habitSummary: string
- * }} UserRecord */
-
-/** @type {{ users: Record<string, UserRecord> } | null} */
+/** @type {{ users: Record<string, object> } | null} */
 let cache = null;
 let writeChain = Promise.resolve();
 
@@ -53,27 +34,25 @@ async function readStore() {
 }
 
 function scheduleWrite() {
-  writeChain = writeChain.then(async () => {
-    await ensureDir();
-    const payload = JSON.stringify(cache, null, 2);
-    await fs.writeFile(STORE_PATH, payload, "utf8");
-  }).catch((err) => {
-    console.error("[store] write failed", err);
-  });
+  writeChain = writeChain
+    .then(async () => {
+      await ensureDir();
+      await fs.writeFile(STORE_PATH, JSON.stringify(cache, null, 2), "utf8");
+    })
+    .catch((err) => console.error("[store] write failed", err));
   return writeChain;
 }
 
 /**
  * @param {string} userId
- * @param {Profile} profile
- * @returns {Promise<UserRecord>}
+ * @param {object} profile
  */
 export async function upsertUser(userId, profile) {
   const store = await readStore();
   const now = new Date().toISOString();
   const existing = store.users[userId];
   if (existing) {
-    existing.profile = profile;
+    existing.profile = { ...existing.profile, ...profile };
     existing.updatedAt = now;
   } else {
     store.users[userId] = {
@@ -81,100 +60,235 @@ export async function upsertUser(userId, profile) {
       profile,
       createdAt: now,
       updatedAt: now,
-      turns: [],
+      takes: [],
+      turns: [], // legacy alias kept for older readers
       habitSummary: "",
+      unlockedAxisIds: [],
+      notifiedUnlocks: [],
+      analysisVersion: 1,
     };
   }
   await scheduleWrite();
   return store.users[userId];
 }
 
-/**
- * @param {string} userId
- * @returns {Promise<UserRecord | null>}
- */
 export async function getUser(userId) {
   const store = await readStore();
   return store.users[userId] || null;
 }
 
-/**
- * Prior habit context for prompting (last N turns + rolling summary).
- * @param {string} userId
- * @param {number} [limit]
- */
 export async function getPriorContext(userId, limit = 5) {
   const user = await getUser(userId);
   if (!user) {
-    return { habitSummary: "", recentTurns: [] };
+    return { habitSummary: "", recentTurns: [], takes: [], profile: null, axes: computeAxes([]) };
   }
-  const recentTurns = user.turns.slice(-limit).map((t) => ({
-    script: t.script,
-    habits: t.habits,
+  const takes = user.takes || [];
+  const recentTurns = takes.slice(-limit).map((t) => ({
+    script: t.scriptText || t.script,
+    habits: t.habits || [],
     feedbackText: t.feedbackText,
     createdAt: t.createdAt,
+    takeId: t.id,
+    mode: t.practiceMode,
   }));
   return {
     habitSummary: user.habitSummary || "",
     recentTurns,
+    takes,
     profile: user.profile,
+    axes: computeAxes(takes),
+    unlockedAxisIds: user.unlockedAxisIds || [],
   };
 }
 
 /**
- * @param {string} userId
- * @param {Omit<SessionTurn, "id" | "createdAt"> & { id?: string }} turn
+ * Content hash for idempotent evidence counting.
+ * @param {Buffer|string} data
  */
-export async function appendTurn(userId, turn) {
+export function hashContent(data) {
+  return createHash("sha256").update(data).digest("hex").slice(0, 24);
+}
+
+/**
+ * Append a take (isolated recording unit). Dedupes identical contentHash for axis counting.
+ * @param {string} userId
+ * @param {object} take
+ */
+export async function appendTake(userId, take) {
   const store = await readStore();
   const user = store.users[userId];
   if (!user) throw new Error("user not found");
+  if (!user.takes) user.takes = [];
 
   const record = {
-    id: turn.id || `turn_${Date.now()}`,
+    id: take.id || `take_${randomUUID().slice(0, 12)}`,
     createdAt: new Date().toISOString(),
-    script: turn.script,
-    transcript: turn.transcript,
-    feedbackText: turn.feedbackText,
-    habits: turn.habits || [],
-    clipLabels: turn.clipLabels || [],
-    mode: turn.mode || "fallback",
+    status: take.status || "complete",
+    situation: take.situation,
+    practiceMode: take.practiceMode,
+    job: take.job,
+    goal: take.goal,
+    question: take.question || "",
+    scriptText: take.scriptText || take.script || "",
+    scriptId: take.scriptId || null,
+    refAudioId: take.refAudioId || null,
+    contentHash: take.contentHash || null,
+    wavPath: take.wavPath || null,
+    originalExt: take.originalExt || null,
+    transcript: take.transcript || "",
+    transcriptRaw: take.transcriptRaw || take.transcript || "",
+    words: take.words || [],
+    segments: take.segments || [],
+    alignment: take.alignment || null,
+    observations: take.observations || {},
+    vowelObservations: take.vowelObservations || [],
+    etri: take.etri || null,
+    impressionCompare: take.impressionCompare || null,
+    feedbackText: take.feedbackText || "",
+    habits: take.habits || [],
+    clips: take.clips || [],
+    clipLabels: (take.clips || []).map((c) => c.label),
+    stages: take.stages || {},
+    mode: take.mode || "fallback",
+    sttMode: take.sttMode,
+    coachMode: take.coachMode,
+    sttProvider: take.sttProvider,
+    analysisVersion: take.analysisVersion || user.analysisVersion || 1,
   };
-  user.turns.push(record);
+
+  user.takes.push(record);
+  // Keep legacy turns mirror (last N feedback summaries)
+  user.turns = user.takes.map((t) => ({
+    id: t.id,
+    createdAt: t.createdAt,
+    script: t.scriptText,
+    transcript: t.transcript,
+    feedbackText: t.feedbackText,
+    habits: t.habits,
+    clipLabels: t.clipLabels,
+    mode: t.mode,
+  }));
   user.updatedAt = record.createdAt;
 
-  // Roll a short habit summary from the last few turns (for next prompts).
-  const recentHabits = user.turns
+  const recentHabits = user.takes
     .slice(-6)
-    .flatMap((t) => t.habits)
+    .flatMap((t) => t.habits || [])
     .filter(Boolean);
   const unique = [...new Set(recentHabits)].slice(0, 8);
-  if (unique.length) {
-    user.habitSummary = `반복 관찰: ${unique.join("; ")}`;
+  if (unique.length) user.habitSummary = `반복 관찰: ${unique.join("; ")}`;
+
+  const axes = computeAxes(user.takes);
+  const fresh = newlyUnlockedAxes(user.unlockedAxisIds || [], axes);
+  user.unlockedAxisIds = AXIS_IDS.filter((id) => axes.axes[id].unlocked);
+  const notify = fresh.filter((id) => !(user.notifiedUnlocks || []).includes(id));
+  if (notify.length) {
+    user.notifiedUnlocks = [...new Set([...(user.notifiedUnlocks || []), ...notify])];
   }
 
   await scheduleWrite();
-  return record;
+  return {
+    take: record,
+    axes: { ...axes, newlyUnlocked: notify },
+    habitSummary: user.habitSummary,
+  };
 }
 
-/**
- * @param {string} userId
- */
+/** Acknowledge unlock notifications (profile viewed). */
+export async function ackUnlockNotifications(userId) {
+  const store = await readStore();
+  const user = store.users[userId];
+  if (!user) return null;
+  user.notifiedUnlocks = [...(user.unlockedAxisIds || [])];
+  await scheduleWrite();
+  return { ok: true };
+}
+
+export async function getTake(userId, takeId) {
+  const user = await getUser(userId);
+  if (!user) return null;
+  return (user.takes || []).find((t) => t.id === takeId) || null;
+}
+
 export async function listHistory(userId) {
   const user = await getUser(userId);
-  if (!user) return { turns: [], habitSummary: "", profile: null };
+  if (!user) return { takes: [], turns: [], habitSummary: "", profile: null, axes: computeAxes([]) };
+  const axes = computeAxes(user.takes || []);
   return {
     profile: user.profile,
     habitSummary: user.habitSummary,
-    turns: user.turns.map((t) => ({
-      id: t.id,
-      createdAt: t.createdAt,
-      script: t.script,
-      transcript: t.transcript,
-      feedbackText: t.feedbackText,
-      habits: t.habits,
-      clipLabels: t.clipLabels,
-      mode: t.mode,
-    })),
+    unlockedAxisIds: user.unlockedAxisIds || [],
+    pendingUnlockNotifications: (user.unlockedAxisIds || []).filter(
+      (id) => !(user.notifiedUnlocks || []).includes(id)
+    ),
+    axes,
+    takes: (user.takes || []).map(summarizeTake),
+    turns: user.turns || [],
   };
+}
+
+function summarizeTake(t) {
+  return {
+    id: t.id,
+    createdAt: t.createdAt,
+    status: t.status,
+    situation: t.situation,
+    practiceMode: t.practiceMode,
+    question: t.question,
+    scriptText: t.scriptText,
+    transcript: t.transcript,
+    feedbackText: t.feedbackText,
+    habits: t.habits,
+    clips: t.clips,
+    observations: {
+      rate: t.observations?.rate || null,
+      strength: t.observations?.strength
+        ? {
+            status: t.observations.strength.status,
+            relativeDb: t.observations.strength.relativeDb,
+            words: (t.observations.strength.words || []).map((w) => ({
+              surface: w.surface,
+              relativeDb: w.relativeDb,
+              start: w.start,
+              end: w.end,
+              status: w.status,
+            })),
+          }
+        : null,
+      fluency: t.observations?.fluency
+        ? {
+            status: t.observations.fluency.status,
+            pauseCount: t.observations.fluency.pauseCount,
+            pauseRatio: t.observations.fluency.pauseRatio,
+          }
+        : null,
+      formants: t.observations?.formants
+        ? { status: t.observations.formants.status, reason: t.observations.formants.reason }
+        : null,
+    },
+    alignment: t.alignment
+      ? {
+          mode: t.alignment.mode,
+          matchRate: t.alignment.matchRate,
+          misses: t.alignment.misses,
+          note: t.alignment.note,
+        }
+      : null,
+    etri: t.etri ? { status: t.etri.status, reason: t.etri.reason, rawScore: t.etri.rawScore } : null,
+    mode: t.mode,
+    sttProvider: t.sttProvider,
+  };
+}
+
+/** Legacy appendTurn → thin wrapper */
+export async function appendTurn(userId, turn) {
+  const result = await appendTake(userId, {
+    scriptText: turn.script,
+    transcript: turn.transcript,
+    feedbackText: turn.feedbackText,
+    habits: turn.habits,
+    clips: (turn.clipLabels || []).map((label) => ({ label })),
+    mode: turn.mode,
+    status: "complete",
+  });
+  return result.take;
 }

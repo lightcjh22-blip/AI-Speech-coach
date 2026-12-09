@@ -1,81 +1,81 @@
 /**
- * Whisper-compatible STT. Uses OpenAI Audio Transcriptions when OPENAI_API_KEY is set.
- * Falls back to a deterministic mock transcript (no fake "model training").
+ * STT facade internals: prefer ElevenLabs Scribe, then OpenAI Whisper, then mock.
+ * Full word arrays preserved (no 80-word cap).
  */
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { hasElevenLabs, transcribeScribe } from "./elevenlabs.js";
+import { toMonoWav } from "./audio.js";
 
 const OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions";
 
-/**
- * @returns {boolean}
- */
 export function hasLiveStt() {
-  return Boolean(process.env.OPENAI_API_KEY?.trim());
+  return hasElevenLabs() || Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
-/**
- * Normalize audio to 16k mono wav via ffmpeg when available.
- * @param {string} inputPath
- * @param {string} outPath
- * @returns {Promise<boolean>} true if normalized file written
- */
-export function normalizeAudio(inputPath, outPath) {
-  return new Promise((resolve) => {
-    const args = [
-      "-y",
-      "-i",
-      inputPath,
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-c:a",
-      "pcm_s16le",
-      outPath,
-    ];
-    const proc = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
-    let err = "";
-    proc.stderr.on("data", (d) => {
-      err += d.toString();
-    });
-    proc.on("error", () => resolve(false));
-    proc.on("close", (code) => {
-      if (code === 0) resolve(true);
-      else {
-        console.warn("[stt] ffmpeg normalize failed", err.slice(-400));
-        resolve(false);
-      }
-    });
-  });
+export function sttBackend() {
+  const pref = (process.env.SPEECH_STT_PROVIDER || "elevenlabs").toLowerCase();
+  if (pref === "openai" && process.env.OPENAI_API_KEY?.trim()) return "openai";
+  if (hasElevenLabs()) return "elevenlabs";
+  if (process.env.OPENAI_API_KEY?.trim()) return "openai";
+  return "mock";
 }
 
 /**
  * @param {string} filePath
  * @param {string} [mimeType]
  * @param {string} [scriptHint]
- * @returns {Promise<{
- *   text: string,
- *   segments: Array<{ start: number, end: number, text: string }>,
- *   words: Array<{ start: number, end: number, word: string }>,
- *   mode: "live" | "fallback",
- *   duration?: number
- * }>}
+ * @param {{ wavDir?: string, existingStt?: object|null }} [opts]
  */
-export async function transcribe(filePath, mimeType = "audio/webm", scriptHint = "") {
-  if (!hasLiveStt()) {
-    return mockTranscript(scriptHint);
+export async function transcribe(filePath, mimeType = "audio/webm", scriptHint = "", opts = {}) {
+  // Reuse existing transcript when present (spec: don't re-bill)
+  if (opts.existingStt?.text && (opts.existingStt.words || opts.existingStt.segments)) {
+    return {
+      ...opts.existingStt,
+      mode: opts.existingStt.mode || "live",
+      reused: true,
+    };
   }
 
+  const backend = sttBackend();
+  if (backend === "elevenlabs") {
+    try {
+      return await transcribeScribe(filePath, mimeType, scriptHint, {
+        wavDir: opts.wavDir,
+      });
+    } catch (err) {
+      console.error("[stt] ElevenLabs failed, trying OpenAI/mock", err.message || err);
+      if (process.env.OPENAI_API_KEY?.trim()) {
+        return whisperTranscribe(filePath, mimeType, scriptHint, opts.wavDir);
+      }
+      return mockTranscript(scriptHint);
+    }
+  }
+
+  if (backend === "openai") {
+    return whisperTranscribe(filePath, mimeType, scriptHint, opts.wavDir);
+  }
+
+  return mockTranscript(scriptHint);
+}
+
+async function whisperTranscribe(filePath, mimeType, scriptHint, wavDir) {
   const apiKey = process.env.OPENAI_API_KEY.trim();
-  const dir = path.dirname(filePath);
-  const normalized = path.join(dir, `norm_${path.basename(filePath)}.wav`);
-  const ok = await normalizeAudio(filePath, normalized);
-  const uploadPath = ok ? normalized : filePath;
-  const uploadName = ok ? "audio.wav" : path.basename(filePath);
-  const uploadMime = ok ? "audio/wav" : mimeType;
+  let uploadPath = filePath;
+  let uploadName = path.basename(filePath);
+  let uploadMime = mimeType;
+  let tempWav = null;
+
+  if (wavDir) {
+    const norm = await toMonoWav(filePath, wavDir);
+    if (norm.ok && norm.wavPath) {
+      tempWav = norm.wavPath;
+      uploadPath = norm.wavPath;
+      uploadName = "audio.wav";
+      uploadMime = "audio/wav";
+    }
+  }
 
   try {
     const buf = await fs.readFile(uploadPath);
@@ -86,9 +86,7 @@ export async function transcribe(filePath, mimeType = "audio/webm", scriptHint =
     form.append("response_format", "verbose_json");
     form.append("timestamp_granularities[]", "segment");
     form.append("timestamp_granularities[]", "word");
-    if (scriptHint) {
-      form.append("prompt", scriptHint.slice(0, 800));
-    }
+    if (scriptHint) form.append("prompt", scriptHint.slice(0, 800));
 
     const res = await fetch(OPENAI_URL, {
       method: "POST",
@@ -115,6 +113,7 @@ export async function transcribe(filePath, mimeType = "audio/webm", scriptHint =
           start: Number(w.start) || 0,
           end: Number(w.end) || 0,
           word: String(w.word || "").trim(),
+          type: "word",
         }))
       : [];
 
@@ -124,31 +123,26 @@ export async function transcribe(filePath, mimeType = "audio/webm", scriptHint =
       words,
       duration: typeof data.duration === "number" ? data.duration : undefined,
       mode: "live",
+      provider: "openai",
+      wavPath: tempWav,
     };
   } catch (err) {
-    console.error("[stt] request failed", err);
+    console.error("[stt] whisper failed", err);
     return mockTranscript(scriptHint);
-  } finally {
-    if (ok) {
-      fs.unlink(normalized).catch(() => {});
-    }
   }
 }
 
-/**
- * @param {string} scriptHint
- */
 function mockTranscript(scriptHint) {
   const text =
     scriptHint?.trim() ||
-    "안녕하세요. 저는 귀사의 비전과 팀 문화에 깊이 공감하여 지원했습니다.";
-  // Synthetic segment timestamps so clip trimming can still be demoed offline.
+    "먼저 주문 내역을 확인하겠습니다. 언제 받을 수 있는지 확인한 뒤 안내하겠습니다.";
   const words = text.split(/\s+/).filter(Boolean);
   const wordDur = 0.35;
   const wordObjs = words.map((word, i) => ({
     word,
     start: +(i * wordDur).toFixed(2),
     end: +((i + 1) * wordDur).toFixed(2),
+    type: "word",
   }));
   const mid = Math.max(1, Math.floor(words.length / 2));
   const segments = [
@@ -169,5 +163,9 @@ function mockTranscript(scriptHint) {
     words: wordObjs,
     duration: words.length * wordDur,
     mode: /** @type {"fallback"} */ ("fallback"),
+    provider: "mock",
   };
 }
+
+/** @deprecated use toMonoWav from audio.js — kept for import compatibility */
+export { toMonoWav as normalizeAudio } from "./audio.js";

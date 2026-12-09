@@ -1,33 +1,50 @@
 /**
- * Speech coach API + static UI.
- * Env:
- *   OPENAI_API_KEY     — optional; without it STT/LLM use mock/fallback
- *   OPENAI_CHAT_MODEL  — optional (default gpt-4o-mini)
- *   SPEECH_STT_PROVIDER / SPEECH_LLM_PROVIDER — optional (default openai)
- *   PORT               — default 8787
- *   SPEECH_DATA_DIR    — JSON store directory
+ * Speech coaching pipeline API + static UI.
+ * Env (never hardcode): ELEVENLABS_API_KEY, OPENAI_API_KEY, ETRI_API_KEY, ETRI_API_URL
+ * Missing keys → mock/fallback; app still runs.
  */
 
 import express from "express";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, createReadStream } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
-import { upsertUser, getPriorContext, appendTurn, listHistory } from "./lib/store.js";
+import {
+  upsertUser,
+  getPriorContext,
+  appendTake,
+  listHistory,
+  getTake,
+  ackUnlockNotifications,
+  hashContent,
+} from "./lib/store.js";
 import { providerStatus, transcribe, generateFeedback } from "./lib/providers.js";
 import { trimClips } from "./lib/clips.js";
-import { scriptsFor, pickScript } from "./lib/scripts.js";
+import { toMonoWav, ffmpegAvailable } from "./lib/audio.js";
+import { measureRecording } from "./lib/acoustics.js";
+import { alignScript } from "./lib/align.js";
+import { evaluatePronunciation } from "./lib/etri.js";
+import { synthesizeSpeech } from "./lib/elevenlabs.js";
+import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
+import { promptForUi, speakingText, STRENGTH_DRILL } from "./lib/scripts.js";
+import { vowelTableForUi } from "./lib/vowels.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
 const UPLOAD_DIR = path.join(__dirname, "data", "uploads");
+const WAV_DIR = path.join(__dirname, "data", "wav");
 const CLIPS_DIR = path.join(__dirname, "data", "clips");
+const TTS_DIR = path.join(__dirname, "data", "tts");
+const TAKES_DIR = path.join(__dirname, "data", "takes");
 
-await fs.mkdir(UPLOAD_DIR, { recursive: true });
-await fs.mkdir(CLIPS_DIR, { recursive: true });
+await Promise.all(
+  [UPLOAD_DIR, WAV_DIR, CLIPS_DIR, TTS_DIR, TAKES_DIR].map((d) =>
+    fs.mkdir(d, { recursive: true })
+  )
+);
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -43,45 +60,84 @@ const upload = multer({
 const app = express();
 app.use(express.json({ limit: "1mb" }));
 
-app.get("/api/health", (_req, res) => {
+app.get("/api/health", async (_req, res) => {
   res.json({
     ok: true,
     providers: providerStatus(),
-    ffmpegHint: "clips require ffmpeg on PATH",
+    ffmpeg: await ffmpegAvailable(),
+    formants: "praat_optional_deferred",
   });
 });
 
-app.get("/api/scripts", (req, res) => {
-  const situation = String(req.query.situation || "면접");
-  res.json({ situation, scripts: scriptsFor(situation) });
+app.get("/api/vowels", (_req, res) => {
+  res.json({ source: "Yoon & Kang 2014", unit: "Hz", vowels: vowelTableForUi() });
 });
 
-/**
- * Create / refresh learner profile. Client keeps userId in localStorage.
- */
+app.get("/api/scripts", async (req, res) => {
+  const situation = req.query.situation === "현장" ? "현장" : "면접";
+  const mode =
+    situation === "현장"
+      ? "field"
+      : req.query.mode === "free"
+        ? "free"
+        : "read";
+  const userId = String(req.query.userId || "anon");
+  res.json({
+    situation,
+    mode,
+    queue: peekQueue(userId, situation, mode),
+    strengthDrill: STRENGTH_DRILL,
+  });
+});
+
 app.post("/api/session/start", async (req, res) => {
   try {
-    const { age, job, situation } = req.body || {};
-    if (!age || !job || !situation) {
-      return res.status(400).json({ error: "age, job, situation required" });
+    const body = req.body || {};
+    const age = String(body.age || "").trim();
+    const job = String(body.job || "").trim().slice(0, 40);
+    const situation = body.situation === "현장" ? "현장" : "면접";
+    let practiceMode = "read";
+    if (situation === "현장") practiceMode = "field";
+    else if (body.practiceMode === "free" || body.mode === "free") practiceMode = "free";
+    else practiceMode = "read";
+
+    if (!age || !job) {
+      return res.status(400).json({ error: "age, job required" });
     }
-    const userId = String(req.body.userId || "").trim() || `u_${randomUUID().slice(0, 12)}`;
+
+    const userId = String(body.userId || "").trim() || `u_${randomUUID().slice(0, 12)}`;
     const profile = {
-      age: String(age).trim(),
-      job: String(job).trim().slice(0, 40),
-      situation: situation === "발표" ? "발표" : "면접",
+      age,
+      job,
+      situation,
+      practiceMode,
+      goal: String(body.goal || "").trim().slice(0, 80),
+      experience: String(body.experience || "").trim().slice(0, 500),
+      genderGroup: body.genderGroup === "female" || body.genderGroup === "male"
+        ? body.genderGroup
+        : null,
     };
     const user = await upsertUser(userId, profile);
-    const script = pickScript(profile.situation, user.turns.length);
+    const script = await nextSpoken(userId, situation, practiceMode, {
+      job,
+      goal: profile.goal,
+      experience: profile.experience,
+    });
     const prior = await getPriorContext(userId);
+    const ui = promptForUi(script);
+
     res.json({
       userId,
       profile,
       script,
-      scripts: scriptsFor(profile.situation),
+      prompt: ui,
+      speakingText: speakingText(script),
+      queue: peekQueue(userId, situation, practiceMode),
       habitSummary: prior.habitSummary || "",
-      turnCount: user.turns.length,
+      takeCount: (user.takes || []).length,
+      axes: prior.axes,
       providers: providerStatus(),
+      assetVersion: ASSET_VERSION,
     });
   } catch (err) {
     console.error(err);
@@ -89,18 +145,105 @@ app.post("/api/session/start", async (req, res) => {
   }
 });
 
+app.post("/api/scripts/next", async (req, res) => {
+  try {
+    const { userId, situation, practiceMode, job, goal, experience } = req.body || {};
+    if (!userId) return res.status(400).json({ error: "userId required" });
+    const sit = situation === "현장" ? "현장" : "면접";
+    const mode =
+      sit === "현장" ? "field" : practiceMode === "free" ? "free" : "read";
+    const script = await nextSpoken(String(userId), sit, mode, {
+      job,
+      goal,
+      experience,
+    });
+    res.json({
+      script,
+      prompt: promptForUi(script),
+      speakingText: speakingText(script),
+      queue: peekQueue(String(userId), sit, mode),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "next script failed" });
+  }
+});
+
 app.get("/api/history/:userId", async (req, res) => {
   try {
-    const history = await listHistory(req.params.userId);
-    res.json(history);
+    res.json(await listHistory(req.params.userId));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "history failed" });
   }
 });
 
+app.get("/api/takes/:userId/:takeId", async (req, res) => {
+  try {
+    const take = await getTake(req.params.userId, req.params.takeId);
+    if (!take) return res.status(404).json({ error: "take not found" });
+    res.json({ take });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "take failed" });
+  }
+});
+
+app.post("/api/axes/ack", async (req, res) => {
+  try {
+    const userId = String(req.body?.userId || "");
+    if (!userId) return res.status(400).json({ error: "userId required" });
+    await ackUnlockNotifications(userId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "ack failed" });
+  }
+});
+
 /**
- * Analyze uploaded / recorded audio → STT → coach → optional clips.
+ * Reference TTS for current speaking text (applicant/staff line only).
+ */
+app.post("/api/tts", async (req, res) => {
+  try {
+    const text = String(req.body?.text || "").trim();
+    if (!text) return res.status(400).json({ error: "text required" });
+    const id = randomUUID().slice(0, 10);
+    const outPath = path.join(TTS_DIR, `ref_${id}.mp3`);
+    const result = await synthesizeSpeech(text, outPath);
+    if (!result.ok) {
+      return res.json({
+        ok: false,
+        mode: result.mode,
+        reason: result.reason || "참고 발화 준비 중",
+        message: "참고 발화 준비 중",
+      });
+    }
+    res.json({
+      ok: true,
+      mode: "live",
+      url: `/api/tts/${path.basename(outPath)}`,
+      id: `ref_${id}`,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "tts failed" });
+  }
+});
+
+app.get("/api/tts/:filename", (req, res) => {
+  const name = path.basename(req.params.filename);
+  if (!/^ref_[a-zA-Z0-9_-]+\.mp3$/.test(name)) {
+    return res.status(400).json({ error: "invalid name" });
+  }
+  const filePath = path.join(TTS_DIR, name);
+  if (!existsSync(filePath)) return res.status(404).json({ error: "not found" });
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.sendFile(filePath);
+});
+
+/**
+ * Analyze take: save → mono WAV → STT ∥ acoustics → align → ETRI(scripted) → coach → next script.
  */
 app.post("/api/analyze", upload.single("audio"), async (req, res) => {
   const uploaded = req.file;
@@ -109,49 +252,199 @@ app.post("/api/analyze", upload.single("audio"), async (req, res) => {
   }
 
   const userId = String(req.body.userId || "").trim();
-  const script = String(req.body.script || "").trim();
-  if (!userId || !script) {
+  if (!userId) {
     await safeUnlink(uploaded.path);
-    return res.status(400).json({ error: "userId and script required" });
+    return res.status(400).json({ error: "userId required" });
   }
+
+  const takeId = `take_${randomUUID().slice(0, 12)}`;
+  const stages = {};
+  const tAll = Date.now();
 
   try {
     const prior = await getPriorContext(userId);
-    const profile = prior.profile || {
-      age: String(req.body.age || ""),
-      job: String(req.body.job || ""),
-      situation: String(req.body.situation || "면접"),
-    };
-    if (!prior.profile && profile.age && profile.job) {
+    const situation =
+      req.body.situation === "현장"
+        ? "현장"
+        : prior.profile?.situation === "현장"
+          ? "현장"
+          : "면접";
+    let practiceMode = req.body.practiceMode || prior.profile?.practiceMode || "read";
+    if (situation === "현장") practiceMode = "field";
+    else if (practiceMode === "free") practiceMode = "free";
+    else practiceMode = "read";
+
+    const question = String(req.body.question || "").trim();
+    const scriptText = String(req.body.script || req.body.scriptText || "").trim();
+    const scriptId = String(req.body.scriptId || "").trim() || null;
+    const job = String(req.body.job || prior.profile?.job || "");
+    const goal = String(req.body.goal || prior.profile?.goal || "");
+    const genderGroup =
+      req.body.genderGroup === "male" || req.body.genderGroup === "female"
+        ? req.body.genderGroup
+        : prior.profile?.genderGroup || null;
+
+    if (!prior.profile) {
       await upsertUser(userId, {
-        age: profile.age,
-        job: profile.job,
-        situation: profile.situation === "발표" ? "발표" : "면접",
+        age: String(req.body.age || "?"),
+        job: job || "일반",
+        situation,
+        practiceMode,
+        goal,
+        genderGroup,
       });
     }
 
-    const stt = await transcribe(uploaded.path, uploaded.mimetype, script);
-    const coach = await generateFeedback({
+    // Persist original under takes/
+    const origDest = path.join(
+      TAKES_DIR,
+      `${takeId}_orig${path.extname(uploaded.path) || ".webm"}`
+    );
+    await fs.copyFile(uploaded.path, origDest);
+    const fileBuf = await fs.readFile(uploaded.path);
+    const contentHash = hashContent(fileBuf);
+
+    // ffmpeg mono WAV (no loudness normalize)
+    const tWav = Date.now();
+    const wav = await toMonoWav(uploaded.path, WAV_DIR);
+    stages.wav = {
+      ok: wav.ok,
+      ms: Date.now() - tWav,
+      reason: wav.ok ? null : "ffmpeg mono WAV 실패",
+    };
+    const wavPath = wav.wavPath;
+    if (wavPath) {
+      const stableWav = path.join(WAV_DIR, `${takeId}.wav`);
+      await fs.rename(wavPath, stableWav).catch(async () => {
+        await fs.copyFile(wavPath, stableWav);
+      });
+      stages.wav.path = stableWav;
+    }
+
+    const analysisPath = stages.wav.path || uploaded.path;
+    const scriptHint =
+      practiceMode === "free" ? question : scriptText || question;
+
+    // STT + acoustics in parallel when WAV ready
+    const tStt = Date.now();
+    const tAc = Date.now();
+    const sttPromise = transcribe(analysisPath, uploaded.mimetype, scriptHint, {
+      wavDir: null,
+    });
+    const acPromise = stages.wav.path
+      ? measureRecording(stages.wav.path, {
+          script: scriptText,
+          mode: practiceMode,
+          genderGroup,
+          strengthTargets: parseJsonArray(req.body.strengthTargets),
+        })
+      : Promise.resolve({
+          valid: false,
+          reason: "WAV 없음 — 음향 측정 보류",
+          observations: {},
+          stages: {},
+        });
+
+    let stt = await sttPromise;
+    stages.stt = {
+      ok: Boolean(stt?.text),
+      ms: Date.now() - tStt,
+      mode: stt.mode,
+      provider: stt.provider || stt.mode,
+      reused: Boolean(stt.reused),
+    };
+
+    // Re-run acoustics with transcript/words once STT done
+    let acoustics = await acPromise;
+    if (stages.wav.path && stt?.text) {
+      acoustics = await measureRecording(stages.wav.path, {
+        script: scriptText,
+        transcript: stt.text,
+        words: stt.words,
+        mode: practiceMode,
+        genderGroup,
+        strengthTargets: parseJsonArray(req.body.strengthTargets),
+      });
+    }
+    stages.acoustics = {
+      ok: acoustics.valid,
+      ms: Date.now() - tAc,
+      detail: acoustics.stages,
+      reason: acoustics.reason,
+    };
+
+    const alignment = alignScript({
+      script: scriptText,
+      transcript: stt.text,
+      mode: practiceMode,
+      words: stt.words,
+    });
+    stages.align = { ok: true, ms: 0 };
+
+    // ETRI — scripted only; never blocks local save
+    const tEtri = Date.now();
+    let etri = {
+      status: "skipped",
+      reason: "WAV 또는 낭독 조건 미충족",
+    };
+    if (stages.wav.path && practiceMode !== "free") {
+      etri = await evaluatePronunciation({
+        wavPath: stages.wav.path,
+        script: scriptText || question,
+        takeId,
+        mode: practiceMode,
+      });
+    }
+    stages.etri = { ok: etri.status === "valid", ms: Date.now() - tEtri, status: etri.status };
+
+    // Impression compare — needs reviewed reference; hold if absent
+    const impressionCompare = {
+      status: "held",
+      reason: "검토된 참고 발화·목표 과제 미연결 — 참고 발화 준비 중",
+    };
+
+    const coachInput = {
       profile: {
-        age: profile.age || "?",
-        job: profile.job || "일반",
-        situation: profile.situation === "발표" ? "발표" : "면접",
+        age: prior.profile?.age || req.body.age || "?",
+        job: job || "일반",
+        situation,
       },
-      script,
+      script: scriptText,
+      question,
+      practiceMode,
       transcript: stt.text,
       segments: stt.segments,
+      words: stt.words,
+      alignment,
+      observations: acoustics.observations,
       habitSummary: prior.habitSummary,
       recentTurns: prior.recentTurns,
-      scriptPool: scriptsFor(profile.situation === "발표" ? "발표" : "면접"),
-    });
+    };
+
+    const tCoach = Date.now();
+    let coach;
+    try {
+      coach = await generateFeedback(coachInput);
+    } catch (err) {
+      console.error("[analyze] coach", err);
+      coach = {
+        feedbackText: "코칭 생성 실패 — 측정 카드와 다음 대본은 사용할 수 있습니다.",
+        habits: [],
+        clips: [],
+        mode: "fallback",
+      };
+    }
+    stages.coach = { ok: true, ms: Date.now() - tCoach, mode: coach.mode };
 
     let clips = [];
-    if (coach.clips?.length && (stt.segments?.length || stt.words?.length)) {
+    if (coach.clips?.length) {
       clips = await trimClips({
-        sourcePath: uploaded.path,
+        sourcePath: stages.wav.path || uploaded.path,
         clipsDir: CLIPS_DIR,
         specs: coach.clips,
       });
+      // Attach takeId so UI stays take-isolated
+      clips = clips.map((c) => ({ ...c, takeId }));
     }
 
     const mode =
@@ -161,45 +454,115 @@ app.post("/api/analyze", upload.single("audio"), async (req, res) => {
           ? "partial"
           : "fallback";
 
-    await appendTurn(userId, {
-      script,
+    const saved = await appendTake(userId, {
+      id: takeId,
+      status: "complete",
+      situation,
+      practiceMode,
+      job,
+      goal,
+      question,
+      scriptText,
+      scriptId,
+      contentHash,
+      wavPath: stages.wav.path || null,
+      originalExt: path.extname(uploaded.path),
       transcript: stt.text,
-      feedbackText: coach.feedbackText,
-      habits: coach.habits,
-      clipLabels: clips.map((c) => c.label),
-      mode,
-    });
-
-    const updated = await getPriorContext(userId);
-
-    res.json({
-      mode,
-      providers: providerStatus(),
-      transcript: stt.text,
+      transcriptRaw: stt.text,
+      words: stt.words,
       segments: stt.segments,
+      alignment,
+      observations: acoustics.observations,
+      etri,
+      impressionCompare,
       feedbackText: coach.feedbackText,
       habits: coach.habits,
-      clips: clips.map(({ id, url, label, reason, start, end }) => ({
+      clips: clips.map(({ id, url, label, reason, start, end, takeId: tid }) => ({
         id,
         url,
         label,
         reason,
         start,
         end,
+        takeId: tid,
       })),
-      nextScript: coach.nextScript,
-      habitSummary: updated.habitSummary || "",
+      stages: { ...stages, totalMs: Date.now() - tAll },
+      mode,
       sttMode: stt.mode,
       coachMode: coach.mode,
-      clipsTrimmed: clips.length > 0,
+      sttProvider: stt.provider || stages.stt.provider,
+    });
+
+    // Next script (always available even if coach failed)
+    let nextScript;
+    try {
+      nextScript = await nextSpoken(userId, situation, practiceMode, {
+        job,
+        goal,
+        experience: prior.profile?.experience,
+        recentScripts: [{ question, answer: scriptText }],
+      });
+    } catch {
+      nextScript = null;
+    }
+
+    res.json({
+      takeId,
+      mode,
+      providers: providerStatus(),
+      transcript: stt.text,
+      words: stt.words,
+      segments: stt.segments,
+      alignment,
+      observations: acoustics.observations,
+      etri: {
+        status: etri.status,
+        reason: etri.reason,
+        rawScore: etri.rawScore ?? null,
+      },
+      impressionCompare,
+      feedbackText: coach.feedbackText,
+      habits: coach.habits,
+      clips: saved.take.clips,
+      question,
+      scriptText,
+      practiceMode,
+      situation,
+      nextScript,
+      nextPrompt: nextScript ? promptForUi(nextScript) : null,
+      speakingText: nextScript ? speakingText(nextScript) : "",
+      axes: saved.axes,
+      habitSummary: saved.habitSummary || "",
+      sttMode: stt.mode,
+      coachMode: coach.mode,
+      stages: saved.take.stages,
+      audio: {
+        takeId,
+        fullUrl: stages.wav.path ? `/api/takes/${userId}/${takeId}/audio` : null,
+      },
+      assetVersion: ASSET_VERSION,
     });
   } catch (err) {
     console.error("[analyze]", err);
-    res.status(500).json({ error: "analyze failed" });
+    res.status(500).json({ error: "analyze failed", takeId });
   } finally {
-    // Keep original upload briefly for debugging? Delete to save disk.
-    // Clips are separate files; original can go.
     await safeUnlink(uploaded.path);
+  }
+});
+
+/** Full take audio (WAV) — take-isolated playback */
+app.get("/api/takes/:userId/:takeId/audio", async (req, res) => {
+  try {
+    const take = await getTake(req.params.userId, req.params.takeId);
+    if (!take?.wavPath || !existsSync(take.wavPath)) {
+      return res.status(404).json({ error: "audio not found" });
+    }
+    res.setHeader("Content-Type", "audio/wav");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    createReadStream(take.wavPath).pipe(res);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "audio failed" });
   }
 });
 
@@ -209,21 +572,26 @@ app.get("/api/clips/:filename", async (req, res) => {
     return res.status(400).json({ error: "invalid clip name" });
   }
   const filePath = path.join(CLIPS_DIR, name);
-  if (!existsSync(filePath)) {
-    return res.status(404).json({ error: "not found" });
-  }
+  if (!existsSync(filePath)) return res.status(404).json({ error: "not found" });
   res.setHeader("Cache-Control", "public, max-age=3600");
   res.sendFile(filePath);
 });
 
-// Static UI (same folder). API routes above take precedence.
+// Cache-bust static assets
+const ASSET_VERSION = "20260509c";
+app.use((req, res, next) => {
+  if (/\.(js|css)$/.test(req.path)) {
+    res.setHeader("Cache-Control", "no-cache");
+  }
+  next();
+});
 app.use(express.static(__dirname, { extensions: ["html"] }));
 
 app.listen(PORT, "0.0.0.0", () => {
   const status = providerStatus();
   console.log(`speech-coach listening on http://127.0.0.1:${PORT}`);
   console.log(
-    `providers: stt=${status.stt} llm=${status.llm} mode=${status.mode} hasKey=${status.hasApiKey}`
+    `providers: stt=${status.stt} llm=${status.llm} tts=${status.tts} etri=${status.etri} mode=${status.mode}`
   );
 });
 
@@ -236,6 +604,20 @@ function guessExt(mime) {
   return ".webm";
 }
 
+function parseJsonArray(raw) {
+  if (!raw) return undefined;
+  if (Array.isArray(raw)) return raw.map(String);
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.map(String) : undefined;
+  } catch {
+    return String(raw)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+}
+
 async function safeUnlink(p) {
   try {
     await fs.unlink(p);
@@ -243,3 +625,4 @@ async function safeUnlink(p) {
     /* ignore */
   }
 }
+
