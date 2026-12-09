@@ -74,6 +74,18 @@ export default function HomePage() {
             />
           </label>
 
+          <label className="field" id="access-code-wrap" hidden>
+            <span className="field__label">연습 접속 코드</span>
+            <input
+              id="access-code"
+              name="accessCode"
+              type="password"
+              autoComplete="off"
+              maxLength={64}
+              placeholder="운영자가 안내한 코드"
+            />
+          </label>
+
           <fieldset className="field field--situation">
             <legend className="field__label">어떤 직무에 지원하시나요?</legend>
             <label className="field">
@@ -187,11 +199,16 @@ export default function HomePage() {
                 전송될 수 있습니다. 키가 없으면 모의/폴백으로 동작합니다.
               </li>
               <li>
-                인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지
-                않도록 설계되어 있습니다.
+                운영자가 음향 워커를 켠 경우, 모음·피치 측정을 위해 녹음
+                WAV가 별도 분석 워커로 전송될 수 있습니다(전사·대본 본문은
+                보내지 않음).
               </li>
               <li>
-                모음 F1·F2(Praat) 로컬 측정은 현재 연결되지 않았습니다.
+                ETRI 발음평가를 켠 경우 HTTPS 게이트웨이로만 전송합니다.
+              </li>
+              <li>
+                인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지
+                않도록 설계되어 있습니다.
               </li>
             </ul>
           </aside>

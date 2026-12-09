@@ -62,10 +62,7 @@ async function handle(request) {
       );
     }
     console.error("[api]", err);
-    return Response.json(
-      { error: "internal error", detail: String(err?.message || err) },
-      { status: 500 }
-    );
+    return Response.json({ error: "internal error" }, { status: 500 });
   }
 }
 

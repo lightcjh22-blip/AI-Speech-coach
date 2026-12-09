@@ -1,5 +1,10 @@
 /**
  * Simple in-memory sliding-window rate limiter (per key).
+ *
+ * Limits are per Node process. On multi-instance / serverless hosts each
+ * replica keeps its own counters — pair with SPEECH_ACCESS_CODE and
+ * lib/abuseBudget.js daily caps, or terminate behind a shared edge limiter.
+ * Set RATE_LIMIT_*_MAX env vars to tighten further.
  */
 
 /**

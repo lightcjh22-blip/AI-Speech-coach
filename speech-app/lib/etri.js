@@ -1,16 +1,12 @@
 /**
  * ETRI WiseASR_PronunciationKor — scripted reading only.
  * Credentials: ETRI_ACCESS_KEY (env only; never hardcode). Alias: ETRI_API_KEY.
- * URL: ETRI_API_URL or default http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor
+ * URL: ETRI_API_URL required (https://). Cleartext http only if ETRI_ALLOW_INSECURE=1.
  * Audio: raw PCM 16 kHz / 16-bit LE / mono, Base64 (WAV header stripped).
  * Free-answer modes never call ETRI. Do not log keys or audio.
  */
 
 import fs from "node:fs/promises";
-
-/** User-provided epretx gateway (HTTP :8000). Override with ETRI_API_URL for HTTPS if ETRI publishes TLS. */
-export const DEFAULT_ETRI_API_URL =
-  "http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor";
 
 /**
  * Prefer ETRI_ACCESS_KEY (official). Accept ETRI_API_KEY as legacy alias.
@@ -28,8 +24,31 @@ export function hasEtri() {
   return Boolean(etriAccessKey());
 }
 
+/**
+ * ETRI endpoint — must be explicitly set. Cleartext http:// is refused unless
+ * ETRI_ALLOW_INSECURE=1 (no insecure default URL).
+ */
 export function etriApiUrl() {
-  return process.env.ETRI_API_URL?.trim() || DEFAULT_ETRI_API_URL;
+  return process.env.ETRI_API_URL?.trim() || "";
+}
+
+/** @deprecated kept for tests that check absence of insecure default */
+export const DEFAULT_ETRI_API_URL = "";
+
+export function etriUrlAllowed(url) {
+  const u = String(url || "").trim();
+  if (!u) return { ok: false, reason: "ETRI_API_URL 미설정 — 발음평가 보류" };
+  if (u.startsWith("https://")) return { ok: true };
+  if (u.startsWith("http://") && process.env.ETRI_ALLOW_INSECURE?.trim() === "1") {
+    return { ok: true };
+  }
+  if (u.startsWith("http://")) {
+    return {
+      ok: false,
+      reason: "ETRI URL이 HTTP — HTTPS URL 필요 (또는 ETRI_ALLOW_INSECURE=1)",
+    };
+  }
+  return { ok: false, reason: "ETRI_API_URL 형식 오류" };
 }
 
 /**
@@ -91,12 +110,25 @@ export async function evaluatePronunciation(input) {
       provider: "etri",
       scale: null,
       rawScore: null,
-      apiUrl: etriApiUrl(),
+      apiUrl: null,
     };
   }
 
   const accessKey = etriAccessKey();
   const apiUrl = etriApiUrl();
+  const urlOk = etriUrlAllowed(apiUrl);
+  if (!urlOk.ok) {
+    return {
+      status: "held",
+      reason: urlOk.reason,
+      takeId,
+      script,
+      provider: "etri",
+      scale: null,
+      rawScore: null,
+      apiUrl: null,
+    };
+  }
 
   try {
     const wavBuf = await fs.readFile(input.wavPath);
