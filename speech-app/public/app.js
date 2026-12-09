@@ -342,6 +342,7 @@
       currentScript = data.script;
       setModeBadge(data.providers);
       renderAxes(data.axes);
+      await loadHistoryIntoChat();
 
       appendMessage(
         "ai",
@@ -543,13 +544,16 @@
         )})`
       );
     }
-    if (obs.formants?.status === "valid" && obs.formants.vowels?.[0]) {
+    if (obs.formants?.vowels?.[0]?.f1 != null && obs.formants?.vowels?.[0]?.f2 != null) {
       const v = obs.formants.vowels[0];
+      const approx = v.approximate ? " · 참고" : "";
       measureBits.push(
-        `모음 F1 ${v.f1} Hz · F2 ${v.f2} Hz (${escapeHtml(obs.formants.engine || "")})`
+        `모음 F1 ${v.f1} Hz · F2 ${v.f2} Hz (${escapeHtml(
+          obs.formants.engine || ""
+        )}${approx})`
       );
     } else if (obs.formants?.status === "deferred" || obs.formants?.status === "held") {
-      measureBits.push(`모음: ${escapeHtml(obs.formants.reason || "보류")} — 미완료`);
+      measureBits.push(`모음: ${escapeHtml(obs.formants.reason || "보류")}`);
     }
 
     const clipsHtml = (data.clips || [])
@@ -578,13 +582,17 @@
     }
 
     const etriNote =
-      data.etri?.status === "held" || data.etri?.status === "skipped"
-        ? `<p class="msg__note">ETRI: ${escapeHtml(data.etri.reason || "")}</p>`
-        : data.etri?.status === "valid"
-          ? `<p class="msg__note">ETRI 문장 발음평가 · 원척도(${escapeHtml(
-              String(data.etri.scale || "vendor_raw")
-            )}): ${escapeHtml(String(data.etri.rawScore))} · 문장 점수만 표시 (음소 정오 미측정)</p>`
-          : "";
+      data.etri?.status === "valid" && data.etri?.rawScore != null
+        ? `<p class="msg__etri"><strong>발음평가 ${escapeHtml(
+            String(data.etri.rawScore)
+          )}</strong> / 5 · 이 회차 대본 기준 (ETRI)</p>`
+        : data.etri?.status === "skipped"
+          ? `<p class="msg__note">발음평가 해당 없음 (자유답변)</p>`
+          : data.etri
+            ? `<p class="msg__note">발음평가 보류${
+                data.etri.reason ? ` — ${escapeHtml(data.etri.reason)}` : ""
+              }</p>`
+            : `<p class="msg__note">발음평가 보류</p>`;
     const mockNote =
       data.sttMode === "fallback" || data.sttProvider === "mock"
         ? `<p class="msg__note">모의 전사 — 이력·축 해금 근거로 쓰지 않습니다.</p>`
@@ -597,7 +605,7 @@
     return `
       <p class="msg__take">회차 ${escapeHtml(takeId)}</p>
       <p class="msg__note">${scriptLine}</p>
-      <p>${escapeHtml(data.feedbackText || "재분석 결과")}</p>
+      <p>${escapeHtml(data.feedbackText || "분석 결과")}</p>
       ${alignHtml}
       <ul class="measure-list">${measureBits
         .map((b) => `<li>${b}</li>`)
@@ -610,12 +618,6 @@
           : ""
       }
       ${clipsHtml || `<p class="msg__clip-note">구간 클립 없음</p>`}
-      <p class="msg__actions">
-        <button type="button" class="btn btn--ghost btn--tiny" data-action="reanalyze" data-take="${escapeHtml(
-          takeId
-        )}">다시 분석</button>
-        <span class="msg__note">같은 회차에 저장 · 연습 횟수 중복 없음</span>
-      </p>
       ${
         data.nextPrompt
           ? `<hr class="msg__rule" /><div class="msg__next">${scriptPromptHtml(
@@ -625,15 +627,59 @@
           : ""
       }
       <p class="msg__note">${escapeHtml(
-        data.mode === "live"
-          ? "LIVE STT+코칭"
+        data.mode === "live" || data.sttProvider === "elevenlabs"
+          ? "LIVE STT+코칭 · 이 회차 저장됨"
           : data.mode === "partial"
-            ? "부분 LIVE"
-            : data.reusedTranscript
-              ? "재분석 (전사 재사용)"
-              : "모의/폴백 모드"
+            ? "부분 LIVE · 이 회차 저장됨"
+            : "모의/폴백 모드"
       )}</p>
     `;
+  }
+
+  async function loadHistoryIntoChat() {
+    if (!userId) return;
+    try {
+      const res = await fetch(`/api/history/${encodeURIComponent(userId)}`, fetchOpts);
+      if (!res.ok) return;
+      const hist = await res.json();
+      renderAxes(hist.axes);
+      const takes = Array.isArray(hist.takes) ? hist.takes.slice(-5) : [];
+      for (const t of takes) {
+        if (t.hasAudio) {
+          takeAudio.set(t.id, `/api/takes/${userId}/${t.id}/audio`);
+        }
+        appendMessage(
+          "ai",
+          renderFeedbackCard({
+            takeId: t.id,
+            feedbackText: t.feedbackText,
+            transcript: t.transcript,
+            scriptText: t.scriptText,
+            question: t.question,
+            observations: t.observations,
+            alignment: t.alignment,
+            etri: t.etri,
+            clips: t.clips,
+            mode: t.mode,
+            sttProvider: t.sttProvider,
+            audio: t.hasAudio
+              ? { takeId: t.id, fullUrl: `/api/takes/${userId}/${t.id}/audio` }
+              : null,
+          }),
+          `AI 코치 · 회차 ${t.id}`,
+          t.id
+        );
+      }
+      if (hist.habitSummary) {
+        appendMessage(
+          "ai",
+          `<p class="msg__note">누적 관찰: ${escapeHtml(hist.habitSummary)}</p>`,
+          "이력"
+        );
+      }
+    } catch {
+      /* ignore history load errors — new session still works */
+    }
   }
 
   async function reanalyzeTake(takeId) {

@@ -360,6 +360,12 @@ function summarizeTake(t) {
             status: t.observations.formants.status,
             reason: t.observations.formants.reason,
             engine: t.observations.formants.engine || null,
+            vowels: (t.observations.formants.vowels || []).slice(0, 4).map((v) => ({
+              vowel: v.vowel ?? null,
+              f1: v.f1 ?? null,
+              f2: v.f2 ?? null,
+              approximate: Boolean(v.approximate),
+            })),
           }
         : null,
       pitch: t.observations?.pitch

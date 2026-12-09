@@ -204,7 +204,8 @@ export default function HomePage() {
                 보내지 않음).
               </li>
               <li>
-                ETRI 발음평가를 켠 경우 HTTPS 게이트웨이로만 전송합니다.
+                낭독 연습 시 ETRI 공식 발음평가(epretx HTTP)로 대본·음성이
+                전송될 수 있습니다. 불가하면 발음평가만 보류됩니다.
               </li>
               <li>
                 인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지

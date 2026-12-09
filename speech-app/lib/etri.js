@@ -1,12 +1,24 @@
 /**
  * ETRI WiseASR_PronunciationKor — scripted reading only.
  * Credentials: ETRI_ACCESS_KEY (env only; never hardcode). Alias: ETRI_API_KEY.
- * URL: ETRI_API_URL required (https://). Cleartext http only if ETRI_ALLOW_INSECURE=1.
+ *
+ * Official gateway (confirmed 2026-12): cleartext HTTP on epretx —
+ *   http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor
+ * Legacy aiopen.etri.re.kr:8000 is offline. No public HTTPS API path found.
+ * Arbitrary http:// URLs stay blocked unless ETRI_ALLOW_INSECURE=1.
+ *
  * Audio: raw PCM 16 kHz / 16-bit LE / mono, Base64 (WAV header stripped).
  * Free-answer modes never call ETRI. Do not log keys or audio.
  */
 
 import fs from "node:fs/promises";
+
+/** Current official Korean pronunciation endpoint (epretx catalog). */
+export const OFFICIAL_ETRI_API_URL =
+  "http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor";
+
+/** Hosts allowed over cleartext HTTP without ETRI_ALLOW_INSECURE. */
+const OFFICIAL_HTTP_HOSTS = new Set(["epretx.etri.re.kr"]);
 
 /**
  * Prefer ETRI_ACCESS_KEY (official). Accept ETRI_API_KEY as legacy alias.
@@ -25,27 +37,47 @@ export function hasEtri() {
 }
 
 /**
- * ETRI endpoint — must be explicitly set. Cleartext http:// is refused unless
- * ETRI_ALLOW_INSECURE=1 (no insecure default URL).
+ * Resolve API URL: env override, else official epretx HTTP when a key is set.
+ * Mis-bound epretx base URLs are normalized to the official PronunciationKor path.
  */
 export function etriApiUrl() {
-  return process.env.ETRI_API_URL?.trim() || "";
+  const fromEnv = process.env.ETRI_API_URL?.trim() || "";
+  if (!fromEnv) return hasEtri() ? OFFICIAL_ETRI_API_URL : "";
+  try {
+    const u = new URL(fromEnv);
+    if (u.hostname.toLowerCase() === "epretx.etri.re.kr") {
+      return OFFICIAL_ETRI_API_URL;
+    }
+  } catch {
+    /* keep as-is; etriUrlAllowed will reject */
+  }
+  return fromEnv;
 }
 
-/** @deprecated kept for tests that check absence of insecure default */
-export const DEFAULT_ETRI_API_URL = "";
+/** @deprecated alias — empty string no longer used; tests check official allowlist */
+export const DEFAULT_ETRI_API_URL = OFFICIAL_ETRI_API_URL;
 
+/**
+ * @param {string} url
+ * @returns {{ ok: boolean, reason?: string }}
+ */
 export function etriUrlAllowed(url) {
   const u = String(url || "").trim();
   if (!u) return { ok: false, reason: "ETRI_API_URL 미설정 — 발음평가 보류" };
-  if (u.startsWith("https://")) return { ok: true };
-  if (u.startsWith("http://") && process.env.ETRI_ALLOW_INSECURE?.trim() === "1") {
-    return { ok: true };
+  let parsed;
+  try {
+    parsed = new URL(u);
+  } catch {
+    return { ok: false, reason: "ETRI_API_URL 형식 오류" };
   }
-  if (u.startsWith("http://")) {
+  if (parsed.protocol === "https:") return { ok: true };
+  if (parsed.protocol === "http:") {
+    const host = parsed.hostname.toLowerCase();
+    if (OFFICIAL_HTTP_HOSTS.has(host)) return { ok: true };
+    if (process.env.ETRI_ALLOW_INSECURE?.trim() === "1") return { ok: true };
     return {
       ok: false,
-      reason: "ETRI URL이 HTTP — HTTPS URL 필요 (또는 ETRI_ALLOW_INSECURE=1)",
+      reason: "ETRI URL이 비공식 HTTP — HTTPS 또는 공식 epretx 주소 필요",
     };
   }
   return { ok: false, reason: "ETRI_API_URL 형식 오류" };
@@ -104,7 +136,7 @@ export async function evaluatePronunciation(input) {
   if (!hasEtri()) {
     return {
       status: "held",
-      reason: "ETRI_ACCESS_KEY 미설정 — 발음평가 보조 보류",
+      reason: "발음평가 보류 — 접속 키 없음",
       takeId,
       script,
       provider: "etri",
@@ -120,7 +152,7 @@ export async function evaluatePronunciation(input) {
   if (!urlOk.ok) {
     return {
       status: "held",
-      reason: urlOk.reason,
+      reason: `발음평가 보류 — ${urlOk.reason}`,
       takeId,
       script,
       provider: "etri",
@@ -136,7 +168,7 @@ export async function evaluatePronunciation(input) {
     if (!pcm.length) {
       return {
         status: "held",
-        reason: "PCM 오디오 비어 있음",
+        reason: "발음평가 보류 — PCM 오디오 비어 있음",
         takeId,
         script,
         provider: "etri",
@@ -167,7 +199,7 @@ export async function evaluatePronunciation(input) {
       const body = await res.text();
       return {
         status: "held",
-        reason: `ETRI HTTP ${res.status}`,
+        reason: `발음평가 보류 — ETRI HTTP ${res.status}`,
         takeId,
         script,
         provider: "etri",
@@ -181,6 +213,20 @@ export async function evaluatePronunciation(input) {
     const data = await res.json();
     // Persist vendor fields only — do not invent phoneme errors or composite clarity.
     const rawScore = data?.return_object?.score ?? data?.score ?? null;
+    if (rawScore == null) {
+      return {
+        status: "held",
+        reason: "발음평가 보류 — 점수 없음",
+        takeId,
+        script,
+        provider: "etri",
+        returnObject: data?.return_object ?? null,
+        resultCode: data?.result ?? data?.result_code ?? null,
+        scale: null,
+        rawScore: null,
+        apiUrl,
+      };
+    }
     return {
       status: "valid",
       reason: null,
@@ -196,7 +242,7 @@ export async function evaluatePronunciation(input) {
   } catch (err) {
     return {
       status: "held",
-      reason: `ETRI 호출 실패/타임아웃: ${err.message || err}`,
+      reason: `발음평가 보류 — ${err.message || err}`,
       takeId,
       script,
       provider: "etri",
