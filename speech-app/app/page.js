@@ -76,28 +76,39 @@ export default function HomePage() {
 
           <fieldset className="field field--situation">
             <legend className="field__label">어떤 직무에 지원하시나요?</legend>
+            <label className="field">
+              <span className="field__label">희망 직무 (직접 입력)</span>
+              <input
+                id="job"
+                name="job"
+                type="text"
+                maxLength={80}
+                placeholder="예: 고객응대, 서비스, 연구직, 기획"
+                required
+              />
+            </label>
+            <p className="field__hint">
+              기존처럼 직무명을 직접 적습니다. 아래는 선택 제안일 뿐입니다.
+            </p>
             <div
               id="job-options"
               className="situation-options situation-options--wrap"
-              role="radiogroup"
-              aria-label="희망 직무"
+              role="group"
+              aria-label="희망 직무 제안"
             >
-              {/* Options filled by /api/occupations in public/app.js */}
+              {/* Product suggestions filled by /api/occupations */}
             </div>
-            <div id="job-custom-wrap" className="field" hidden>
-              <label className="field">
-                <span className="field__label">직접 입력한 직무명</span>
-                <input
-                  id="job-custom"
-                  name="jobTitle"
-                  type="text"
-                  maxLength={80}
-                  placeholder="예: 병원 원무과 접수, 바리스타"
-                />
-              </label>
+            <div id="corpus-hint-wrap" className="field" hidden>
+              <span className="field__label">검색 대분류 힌트 (선택 · 말뭉치 코드)</span>
+              <div
+                id="corpus-hint-options"
+                className="situation-options situation-options--wrap"
+                role="radiogroup"
+                aria-label="AI Hub 검색 힌트"
+              />
             </div>
-            <input type="hidden" id="job" name="job" value="" />
-            <input type="hidden" id="job-id" name="jobId" value="" />
+            <input type="hidden" id="job-id" name="jobId" value="custom" />
+            <input type="hidden" id="occupation-hint" name="occupationHint" value="" />
           </fieldset>
 
           <label className="field" id="job-duties-wrap">

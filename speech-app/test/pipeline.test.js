@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { relativeDb } from "../lib/audio.js";
 import { flattenRefValues, vowelDelta, VOWEL_ORDER } from "../lib/vowels.js";
 import { alignScript, normalizeCompareText } from "../lib/align.js";
-import { computeAxes } from "../lib/axes.js";
+import { computeAxes, isMockSttTake } from "../lib/axes.js";
 import { vowelMeasure } from "../lib/acoustics.js";
 import { validateScriptCandidate, BANNED_PHRASES } from "../lib/scripts.js";
 import {
@@ -24,14 +24,17 @@ import {
   summarizeCaseForLlm,
   resolveOccupationCodes,
   clearAihubCache,
+  assessCaseWorkRelevance,
   AIHUB_CORPUS_ID,
 } from "../lib/aihubInterview.js";
 import { generateScripts } from "../lib/scriptGen.js";
 import {
   resolveJobSelection,
-  listOccupations,
-  occupationAuditIds,
+  listProductHopeJobs,
+  hopeJobPreservationReport,
+  corpusOccupationIds,
   CUSTOM_JOB_ID,
+  PRECHANGE_JOB_PLACEHOLDERS,
 } from "../lib/occupations.js";
 import { nextSpoken, peekQueue, _resetQueues } from "../lib/scriptQueue.js";
 
@@ -290,10 +293,15 @@ check("aihub occupation aliases resolve", () => {
   assert.deepEqual(resolveOccupationCodes("바리스타", "ICT"), ["ICT"]);
 });
 
-check("occupation catalog IDs preserved (no shrink)", () => {
-  const ids = occupationAuditIds();
-  assert.deepEqual(ids, ["ARD", "BM", "ICT", "MM", "PS", "RND", "SM"]);
-  assert.equal(listOccupations().length, 7);
+check("product hope-job placeholders preserved (not corpus-only)", () => {
+  const labels = listProductHopeJobs().map((o) => o.label);
+  for (const p of PRECHANGE_JOB_PLACEHOLDERS) {
+    assert.ok(labels.includes(p), `missing product suggestion ${p}`);
+  }
+  const report = hopeJobPreservationReport();
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.corpusSearchHintIds, ["ARD", "BM", "ICT", "MM", "PS", "RND", "SM"]);
+  assert.deepEqual(corpusOccupationIds(), report.corpusSearchHintIds);
 });
 
 check("custom job title never collapses to 기타", () => {
@@ -301,11 +309,81 @@ check("custom job title never collapses to 기타", () => {
     jobId: CUSTOM_JOB_ID,
     jobTitle: "병원 원무과 접수",
   });
-  assert.equal(custom.jobSource, "custom");
+  assert.ok(["custom", "freeText"].includes(custom.jobSource));
   assert.equal(custom.jobTitle, "병원 원무과 접수");
   assert.notEqual(custom.jobTitle, "기타");
   const invalid = resolveJobSelection({ jobTitle: "기타" });
   assert.equal(invalid.jobSource, "invalid");
+});
+
+check("side-mention barista anecdote is not work-relevant", () => {
+  const row = {
+    question: "면접자님께서는 사교성이 좋으신 편인가요?",
+    answer:
+      "카페에서 바리스타나 마트의 직원은 하루에 수백 명의 사람을 상대하기 때문에 대부분 무시하거나 무례한 경우가 많습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["바리스타"], {
+    jobTitle: "바리스타",
+    jobDuties: "에스프레소 추출",
+  });
+  assert.equal(a.relevant, false);
+  assert.equal(a.rejectReason, "side_mention_only");
+});
+
+check("substring token inside longer word is not a hit", () => {
+  const row = {
+    question: "대외 활동에서 무엇을 배우셨나요?",
+    answer: "대회 활동들을 하며 말하는 스피킹에 대해 많이 배웠고 협업 프로젝트도 했습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["피킹"], {
+    jobTitle: "물류센터 피킹 담당",
+    jobDuties: "피킹, 박스 패킹",
+  });
+  assert.equal(a.relevant, false);
+  assert.equal(a.rejectReason, "no_title_token");
+});
+
+check("spaced 스피킹 transcript does not count as 피킹 duty", () => {
+  const row = {
+    question: "대외 활동에서 무엇을 배우셨나요?",
+    answer: "직접 이렇게 스 피킹은 안되더라도 번역기로 안내했습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["피킹"], {
+    jobTitle: "물류센터 피킹 담당",
+    jobDuties: "피킹, 박스 패킹, 출고 검수",
+  });
+  assert.equal(a.relevant, false);
+});
+
+check("generic customer-service overlap is not barista work evidence", () => {
+  const row = {
+    question: "창의적으로 문제를 해결한 경험이 있나요?",
+    answer: "식당에서 응대를 할 때 특정 브랜드 음료를 거부한 고객님께 다른 선택을 안내했습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["바리스타", "고객", "응대"], {
+    jobTitle: "바리스타",
+    jobDuties: "에스프레소 추출과 고객 응대",
+  });
+  assert.equal(a.relevant, false);
+  assert.ok(["generic_token_overlap_only", "no_title_token", "weak_work_relevance"].includes(a.rejectReason));
+});
+
+check("barista case with role duties and judgment is relevant", () => {
+  const row = {
+    question: "바리스타로서 클레임 고객을 어떻게 대응하시겠어요?",
+    answer: "먼저 주문과 추출 상태를 확인한 뒤 에스프레소를 다시 내려 고객께 안내하겠습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["바리스타", "에스프레소"], {
+    jobTitle: "바리스타",
+    jobDuties: "에스프레소 추출과 고객 응대",
+  });
+  assert.equal(a.relevant, true);
+  assert.ok(a.evidence.some((e) => e.startsWith("token:") || e.startsWith("duty:")));
+});
+
+check("isMockSttTake helper flags mock provider", () => {
+  assert.equal(isMockSttTake({ sttProvider: "mock", sttMode: "fallback" }), true);
+  assert.equal(isMockSttTake({ sttProvider: "elevenlabs", sttMode: "live" }), false);
 });
 
 clearAihubCache();

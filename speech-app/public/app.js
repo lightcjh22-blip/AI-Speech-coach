@@ -220,67 +220,71 @@
   }
 
   function syncJobHiddenFields() {
-    const selected = profileForm.querySelector('input[name="jobChoice"]:checked');
-    const customWrap = document.getElementById("job-custom-wrap");
-    const jobHidden = document.getElementById("job");
+    const jobInput = document.getElementById("job");
     const jobIdHidden = document.getElementById("job-id");
-    const customInput = document.getElementById("job-custom");
-    if (!selected || !jobHidden || !jobIdHidden) return;
-    if (selected.value === "custom") {
-      if (customWrap) customWrap.hidden = false;
-      const title = (customInput?.value || "").trim();
-      jobHidden.value = title;
-      jobIdHidden.value = "custom";
-    } else {
-      if (customWrap) customWrap.hidden = true;
-      jobHidden.value = selected.getAttribute("data-label") || selected.value;
-      jobIdHidden.value = selected.value;
-    }
+    const hintHidden = document.getElementById("occupation-hint");
+    if (jobIdHidden) jobIdHidden.value = "custom";
+    const hint = profileForm.querySelector('input[name="corpusHint"]:checked');
+    if (hintHidden) hintHidden.value = hint && hint.value !== "" ? hint.value : "";
+    // Suggestion chips only fill the free-text field — never replace identity with corpus code
+    return jobInput?.value.trim() || "";
   }
 
   async function loadOccupations() {
     const host = document.getElementById("job-options");
-    if (!host) return;
-    let occupations = [];
+    const hintHost = document.getElementById("corpus-hint-options");
+    let product = [];
+    let corpusHints = [];
     try {
       const res = await fetch("/api/occupations", fetchOpts);
       if (res.ok) {
         const data = await res.json();
-        occupations = data.occupations || [];
+        product = data.productHopeJobs || data.occupations || [];
+        corpusHints = data.corpusSearchHints || [];
       }
     } catch {
-      /* offline seed below */
+      /* offline seed */
     }
-    if (!occupations.length) {
-      occupations = [
-        { id: "BM", label: "경영·사무" },
-        { id: "SM", label: "영업·마케팅" },
-        { id: "PS", label: "공공·행정" },
-        { id: "RND", label: "연구개발" },
-        { id: "ICT", label: "ICT·IT" },
-        { id: "ARD", label: "디자인" },
-        { id: "MM", label: "생산·제조" },
+    if (!product.length) {
+      product = [
+        { id: "product:고객응대", label: "고객응대" },
+        { id: "product:서비스", label: "서비스" },
+        { id: "product:연구직", label: "연구직" },
+        { id: "product:서비스직", label: "서비스직" },
+        { id: "product:기획", label: "기획" },
       ];
     }
-    host.innerHTML = occupations
-      .map(
-        (o, i) => `<label class="chip">
-        <input type="radio" name="jobChoice" value="${escapeHtml(o.id)}" data-label="${escapeHtml(
-          o.label
-        )}" ${i === 0 ? "checked" : ""} />
-        <span>${escapeHtml(o.label)}</span>
-      </label>`
-      )
-      .join("");
-    host.innerHTML += `<label class="chip">
-      <input type="radio" name="jobChoice" value="custom" data-label="" />
-      <span>직접 입력</span>
-    </label>`;
-    host.querySelectorAll('input[name="jobChoice"]').forEach((el) => {
-      el.addEventListener("change", syncJobHiddenFields);
-    });
-    const customInput = document.getElementById("job-custom");
-    if (customInput) customInput.addEventListener("input", syncJobHiddenFields);
+    if (host) {
+      host.innerHTML = product
+        .map(
+          (o) => `<button type="button" class="chip chip--suggest" data-job-suggest="${escapeHtml(
+            o.label
+          )}"><span>${escapeHtml(o.label)}</span></button>`
+        )
+        .join("");
+      host.querySelectorAll("[data-job-suggest]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const jobInput = document.getElementById("job");
+          if (jobInput) jobInput.value = btn.getAttribute("data-job-suggest") || "";
+          syncJobHiddenFields();
+        });
+      });
+    }
+    if (hintHost) {
+      hintHost.innerHTML =
+        `<label class="chip"><input type="radio" name="corpusHint" value="" checked /><span>힌트 없음</span></label>` +
+        corpusHints
+          .map(
+            (o) => `<label class="chip">
+          <input type="radio" name="corpusHint" value="${escapeHtml(o.id)}" />
+          <span>${escapeHtml(o.label)}</span>
+        </label>`
+          )
+          .join("");
+      hintHost.querySelectorAll('input[name="corpusHint"]').forEach((el) => {
+        el.addEventListener("change", syncJobHiddenFields);
+      });
+    }
     syncJobHiddenFields();
   }
 
@@ -310,6 +314,7 @@
           jobId: profile.jobId,
           jobTitle: profile.jobTitle || profile.job,
           jobDuties: profile.jobDuties || "",
+          occupationHint: profile.occupationHint || "",
           situation: profile.situation,
           practiceMode: profile.practiceMode,
           goal: profile.goal,
@@ -720,6 +725,7 @@
           jobId: profile.jobId,
           jobTitle: profile.jobTitle || profile.job,
           jobDuties: profile.jobDuties || "",
+          occupationHint: profile.occupationHint || "",
           goal: profile.goal,
           experience: profile.experience || "",
         }),
@@ -792,9 +798,11 @@
     e.preventDefault();
     syncJobHiddenFields();
     const age = document.getElementById("age").value.trim();
-    const jobId = document.getElementById("job-id")?.value.trim() || "";
+    const jobId = document.getElementById("job-id")?.value.trim() || "custom";
     const jobTitle = document.getElementById("job")?.value.trim() || "";
     const jobDuties = document.getElementById("job-duties")?.value.trim() || "";
+    const occupationHint =
+      document.getElementById("occupation-hint")?.value.trim() || "";
     const goal = document.getElementById("goal").value.trim();
     const experience = document.getElementById("experience")?.value.trim() || "";
     const situation =
@@ -806,7 +814,7 @@
         profileForm.querySelector('input[name="practiceMode"]:checked')?.value || "read";
     }
     if (!age || !jobTitle || jobTitle === "기타") {
-      setStatus("희망 직무를 선택하거나 직접 입력해 주세요.");
+      setStatus("희망 직무를 직접 입력해 주세요.");
       return;
     }
     profile = {
@@ -815,6 +823,7 @@
       jobId: jobId || "custom",
       jobTitle,
       jobDuties,
+      occupationHint: occupationHint || null,
       situation,
       practiceMode,
       goal,

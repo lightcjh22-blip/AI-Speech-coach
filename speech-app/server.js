@@ -33,10 +33,13 @@ import { promptForUi, speakingText, STRENGTH_DRILL, CONSONANT_DRILLS } from "./l
 import { generateScripts } from "./lib/scriptGen.js";
 import { vowelTableForUi } from "./lib/vowels.js";
 import {
-  listOccupations,
+  listProductHopeJobs,
+  listCorpusSearchHints,
   resolveJobSelection,
   needsJobDutiesHint,
   occupationAuditIds,
+  corpusOccupationIds,
+  hopeJobPreservationReport,
   CUSTOM_JOB_ID,
 } from "./lib/occupations.js";
 import {
@@ -54,7 +57,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509j";
+const ASSET_VERSION = "20260509l";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -183,9 +186,15 @@ app.get("/api/vowels", (_req, res) => {
 
 app.get("/api/occupations", (_req, res) => {
   res.json({
-    occupations: listOccupations(),
+    // Product hope-job suggestions (pre-change placeholders restored)
+    occupations: listProductHopeJobs(),
+    productHopeJobs: listProductHopeJobs(),
+    // AI Hub codes — search metadata / optional hints only
+    corpusSearchHints: listCorpusSearchHints(),
     customId: CUSTOM_JOB_ID,
     auditIds: occupationAuditIds(),
+    corpusOccupationIds: corpusOccupationIds(),
+    preservation: hopeJobPreservationReport(),
   });
 });
 

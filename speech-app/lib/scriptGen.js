@@ -122,16 +122,18 @@ async function generateInterviewScripts(input) {
   const aihubSummary = primary ? summarizeCaseForLlm(primary) : null;
   const missReason = search.reason || (primary ? null : "no_match");
 
+  const relevExtras = { relevanceEvidence: search.relevanceEvidence || search.relevanceNote || [] };
+
   if (!hasLlm()) {
     if (primary) {
-      const local = buildLocalFromCase(primary, input);
+      const local = buildLocalFromCase(primary, input, relevExtras);
       const v = validateScriptCandidate(local, {
         situation: input.situation,
         mode: input.mode,
         recentAnswers: (input.recent || []).map((r) => r.answer).filter(Boolean),
       });
       if (v.ok) {
-        const more = (search.matches || []).slice(1, 3).map((c) => buildLocalFromCase(c, input));
+        const more = (search.matches || []).slice(1, 3).map((c) => buildLocalFromCase(c, input, relevExtras));
         const items = [local, ...more].filter((it) => {
           const check = validateScriptCandidate(it, {
             situation: input.situation,
@@ -147,7 +149,7 @@ async function generateInterviewScripts(input) {
     return annotateFallback(
       scriptsFor(input.situation, input.mode).slice(0, 3),
       missReason || "no_match",
-      { commonPractice: true }
+      { commonPractice: true, ...relevExtras }
     );
   }
 
@@ -158,8 +160,8 @@ async function generateInterviewScripts(input) {
       return out.map((it) => ({
         ...it,
         ...(primary
-          ? provenanceForCase(primary, "gpt_with_aihub_case")
-          : provenanceNoHit(missReason || "no_match", "gpt")),
+          ? provenanceForCase(primary, "gpt_with_aihub_case", relevExtras)
+          : provenanceNoHit(missReason || "no_match", "gpt", relevExtras)),
         aihubCaseId: primary?.id || undefined,
         corpus: primary ? AIHUB_CORPUS_ID : undefined,
       }));
@@ -169,7 +171,7 @@ async function generateInterviewScripts(input) {
   }
 
   if (primary) {
-    const local = buildLocalFromCase(primary, input);
+    const local = buildLocalFromCase(primary, input, relevExtras);
     const v = validateScriptCandidate(local, {
       situation: input.situation,
       mode: input.mode,
@@ -181,12 +183,12 @@ async function generateInterviewScripts(input) {
   return annotateFallback(
     scriptsFor(input.situation, input.mode).slice(0, 3),
     primary ? "gpt_failed_local_invalid" : missReason || "no_match",
-    { commonPractice: true }
+    { commonPractice: true, ...relevExtras }
   );
 }
 
-function buildLocalFromCase(c, input) {
-  const prov = provenanceForCase(c, "aihub_local");
+function buildLocalFromCase(c, input, extras = {}) {
+  const prov = provenanceForCase(c, "aihub_local", extras);
   return {
     id: `aihub_${c.id}`,
     situation: "면접",
@@ -204,7 +206,9 @@ function buildLocalFromCase(c, input) {
 function annotateFallback(items, reason, opts = {}) {
   return items.map((it) => ({
     ...it,
-    ...provenanceNoHit(reason, "fallback"),
+    ...provenanceNoHit(reason, "fallback", {
+      relevanceEvidence: opts.relevanceEvidence || [],
+    }),
     commonPractice: Boolean(opts.commonPractice),
     // UI can show 「공통 연습」 when custom generation failed
     practiceLabel: opts.commonPractice ? "공통 연습" : undefined,

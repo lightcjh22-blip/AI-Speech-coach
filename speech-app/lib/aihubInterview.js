@@ -134,29 +134,384 @@ const JOB_STOPWORDS = new Set([
   "합니다",
 ]);
 
+/** Contexts where a job name is usually a side mention, not the practiced role. */
+const SIDE_MENTION_CUES = [
+  "아르바이트",
+  "알바",
+  "카페에서",
+  "카페를",
+  "예를 들면",
+  "예를 들어",
+  "예를들어서",
+  "취미",
+  "관심",
+  "여행",
+  "한번",
+  "한때",
+  "비유",
+  "마트에서",
+  "마트의",
+];
+
+/**
+ * Domain / target nouns that show the case is about a real job context.
+ * Generic action verbs alone are not enough (guideline §2).
+ */
+const DOMAIN_TARGET_CUES = [
+  "업무",
+  "직무",
+  "담당",
+  "고객",
+  "환자",
+  "학생",
+  "수업",
+  "강의",
+  "교육",
+  "학원",
+  "응급",
+  "구조",
+  "소방",
+  "구급",
+  "제조",
+  "생산",
+  "공정",
+  "설계",
+  "개발",
+  "코딩",
+  "프로그램",
+  "마케팅",
+  "영업",
+  "매출",
+  "주문",
+  "응대",
+  "접수",
+  "원무",
+  "병원",
+  "카페",
+  "음료",
+  "추출",
+  "물류",
+  "피킹",
+  "출고",
+  "분석",
+  "데이터",
+];
+
+/** Common judgment/action verbs — supporting only, never sole evidence. */
+const GENERIC_ACTION_CUES = [
+  "판단",
+  "대응",
+  "조치",
+  "우선",
+  "먼저",
+  "확인",
+  "안내",
+  "해결",
+  "협업",
+  "프로젝트",
+  "목표",
+  "성과",
+];
+
+/**
+ * Tokens that appear in many jobs' duties and must not alone prove job fit
+ * (e.g. 「고객」「응대」 matching a restaurant story for a barista search).
+ */
+const GENERIC_JOB_TOKENS = new Set([
+  "고객",
+  "응대",
+  "업무",
+  "서비스",
+  "관련",
+  "담당",
+  "일반",
+  "직원",
+  "회사",
+  "현장",
+  "상담",
+  "기획",
+  "구조", // ambiguous: org chart vs rescue
+  "문제",
+  "경험",
+]);
+
+/** Short tokens that are still job-specific enough to count. */
+const SHORT_SPECIALTY_TOKENS = new Set(["피킹", "구급", "원무", "출고", "학원", "패킹", "수업", "강의"]);
+
+/** Strip common Korean case particles so 「바리스타나」「에스프레소를」 match 「바리스타」. */
+const KO_PARTICLE_RE =
+  /(으로서|로서|에서|에게|한테|부터|까지|으로|로는|이란|이나|든지|은|는|이|가|을|를|의|도|만|과|와|로|나)$/;
+
+export function stemKoToken(token = "") {
+  let s = String(token || "").toLowerCase().trim();
+  if (s.length < 2) return s;
+  for (let i = 0; i < 2; i++) {
+    const next = s.replace(KO_PARTICLE_RE, "");
+    if (next === s || next.length < 2) break;
+    s = next;
+  }
+  return s;
+}
+
 export function jobMatchTokens(text = "") {
-  return String(text || "")
+  const raw = String(text || "")
     .toLowerCase()
     .split(/[^0-9a-zA-Z가-힣+]+/)
     .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && !JOB_STOPWORDS.has(t));
+    .filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  for (const t of raw) {
+    // Prefer stemmed form only — keep 「기획과」 from becoming a false whole-token hit
+    const stemmed = stemKoToken(t);
+    if (stemmed.length < 2 || JOB_STOPWORDS.has(stemmed) || seen.has(stemmed)) continue;
+    seen.add(stemmed);
+    out.push(stemmed);
+  }
+  return out;
+}
+
+function isSpecificJobToken(t) {
+  if (!t || GENERIC_JOB_TOKENS.has(t)) return false;
+  if (t.length >= 3) return true;
+  return SHORT_SPECIALTY_TOKENS.has(t);
+}
+
+/**
+ * Related lexical expansions for search only (not UI labels / prompts).
+ * Keeps runtime custom jobs working without per-job prompt files.
+ */
+export function expandRelatedJobTokens(jobTitle = "", jobDuties = "") {
+  const blob = `${jobTitle} ${jobDuties}`;
+  const base = jobMatchTokens(blob);
+  const extra = [];
+  if (/응급|구조사|구급/.test(blob)) extra.push("구급", "응급구조", "응급구조사", "구급대");
+  if (/바리스타|카페|에스프레소|커피/.test(blob)) extra.push("바리스타", "에스프레소", "카페", "커피");
+  if (/교육|강사|교사|학원|학습/.test(blob)) extra.push("학원", "학습자", "강의", "수업", "학생");
+  if (/물류|피킹|출고/.test(blob)) extra.push("물류", "피킹", "물류센터", "출고", "패킹");
+  if (/원무|병원\s*접수/.test(blob)) extra.push("원무", "병원", "접수");
+  const seen = new Set(base);
+  for (const t of extra) {
+    if (!seen.has(t)) {
+      seen.add(t);
+      base.push(t);
+    }
+  }
+  return base;
+}
+
+function caseHaystack(row) {
+  const raw = `${row.question || ""} ${row.answer || ""} ${row.answerSummary || ""}`.toLowerCase();
+  // Transcripts sometimes split 「스피킹」→「스 피킹」, which false-hits duty token 「피킹」.
+  return raw.replace(/스\s*피킹/g, "스피킹").replace(/스피\s*킹/g, "스피킹");
+}
+
+/** Whole-token set — avoids 「피킹」 matching inside 「스피킹」; stems particles. */
+function hayTokenSet(hay) {
+  return new Set(jobMatchTokens(hay));
+}
+
+function wholeTokenHits(tokens, haySet) {
+  const seen = new Set();
+  const hits = [];
+  for (const t of tokens) {
+    const key = String(t || "").toLowerCase();
+    if (!key || seen.has(key)) continue;
+    if (haySet.has(key)) {
+      seen.add(key);
+      hits.push(key);
+    }
+  }
+  return hits;
+}
+
+/**
+ * Guideline §2 search relevance: reject one-off side mentions / industry token
+ * overlap without real work·target·judgment evidence.
+ * @param {object} row
+ * @param {string[]} tokens
+ * @param {{ jobTitle?: string, jobDuties?: string }} [ctx]
+ * @returns {{
+ *   relevant: boolean,
+ *   score: number,
+ *   evidence: string[],
+ *   rejectReason: string|null,
+ *   tokenHits: string[]
+ * }}
+ */
+export function assessCaseWorkRelevance(row, tokens = [], ctx = {}) {
+  const hay = caseHaystack(row);
+  const haySet = hayTokenSet(hay);
+  const titleTokens = jobMatchTokens(ctx.jobTitle || "");
+  const dutiesTokens = jobMatchTokens(ctx.jobDuties || "");
+  const expanded = expandRelatedJobTokens(ctx.jobTitle || "", ctx.jobDuties || "");
+  // Prefer title/duties (+ light synonym expansion); fall back to combined scorer tokens
+  const focusTokens =
+    titleTokens.length || dutiesTokens.length || expanded.length
+      ? expanded.length
+        ? expanded
+        : [...titleTokens, ...dutiesTokens]
+      : tokens;
+  const tokenHits = wholeTokenHits(focusTokens, haySet);
+  if (!focusTokens.length) {
+    // Preset corpus bucket without title tokens: allow pool, soft score 0
+    return { relevant: true, score: 0, evidence: [], rejectReason: null, tokenHits: [] };
+  }
+  if (!tokenHits.length) {
+    return {
+      relevant: false,
+      score: 0,
+      evidence: [],
+      rejectReason: "no_title_token",
+      tokenHits: [],
+    };
+  }
+
+  const sideCue = SIDE_MENTION_CUES.find((c) => hay.includes(c));
+  // Short domain cues must be whole tokens (avoid accidental substring noise)
+  const domainCues = DOMAIN_TARGET_CUES.filter((c) =>
+    c.length >= 3 ? hay.includes(c) : haySet.has(c)
+  );
+  const actionCues = GENERIC_ACTION_CUES.filter((c) => hay.includes(c));
+  const titleHits = wholeTokenHits(titleTokens, haySet);
+  const dutiesHits = wholeTokenHits(dutiesTokens, haySet);
+  const expandedHits = wholeTokenHits(expanded, haySet);
+  const specificTitleHits = titleHits.filter(isSpecificJobToken);
+  const specificDutyHits = dutiesHits.filter(isSpecificJobToken);
+  // Synonym hits beyond title/generic duties (e.g. 구급 for 응급구조사)
+  const specificExpandedHits = expandedHits.filter(
+    (t) =>
+      isSpecificJobToken(t) &&
+      !titleHits.includes(t) &&
+      !dutiesHits.includes(t)
+  );
+
+  // Side-mention of job title (e.g. barista as cafe anecdote) without real duty → reject.
+  // Expanded frame words like 「카페」 do not bypass this gate.
+  if (sideCue) {
+    const dutyBeyondFrame = specificDutyHits.filter((t) => t !== "카페" && t !== "마트");
+    const q = String(row.question || "").toLowerCase();
+    const titleInQuestionAsRole = specificTitleHits.some(
+      (t) => q.includes(t) && /(직무|지원|업무|담당|역할)/.test(q)
+    );
+    if (!dutyBeyondFrame.length && !titleInQuestionAsRole) {
+      return {
+        relevant: false,
+        score: 0,
+        evidence: [`side_mention:${sideCue}`],
+        rejectReason: "side_mention_only",
+        tokenHits,
+      };
+    }
+  }
+
+  // Need a job-specific title/duty/synonym token — not only 「고객」「응대」「구조」
+  const hasJobSpecificity =
+    specificTitleHits.length > 0 ||
+    specificDutyHits.length > 0 ||
+    specificExpandedHits.length > 0;
+  if ((titleTokens.length || dutiesTokens.length) && !hasJobSpecificity) {
+    return {
+      relevant: false,
+      score: tokenHits.length,
+      evidence: tokenHits.map((t) => `token:${t}`),
+      rejectReason: "generic_token_overlap_only",
+      tokenHits,
+    };
+  }
+
+  const jobBlob = `${ctx.jobTitle || ""} ${ctx.jobDuties || ""}`;
+  // Education hope-job: personal study at a 학원/강의 is not teaching work evidence
+  if (/교육|강사|교사|학원|학습/.test(jobBlob)) {
+    const teachingRole = /(학생|학습자|가르치|강사|교습|교육생|수강생|수업\s*진행)/.test(hay);
+    const softOnly = [...specificDutyHits, ...specificExpandedHits, ...specificTitleHits].every((t) =>
+      ["학원", "수업", "강의", "교육"].includes(t)
+    );
+    if (softOnly && !teachingRole) {
+      return {
+        relevant: false,
+        score: tokenHits.length,
+        evidence: tokenHits.map((t) => `token:${t}`),
+        rejectReason: "learner_context_only",
+        tokenHits,
+      };
+    }
+  }
+  // Barista: certificate / class anecdotes without cafe service work → reject
+  if (/바리스타|에스프레소|카페/.test(jobBlob) && tokenHits.includes("바리스타")) {
+    const cafeWork = /(에스프레소|추출|음료|주문|응대|제조|고객)/.test(hay);
+    const studyFrame = /(자격|시험|공부|수업|학원|한때)/.test(hay);
+    const roleQ =
+      /바리스타/.test(String(row.question || "")) &&
+      /(직무|지원|업무|담당|역할)/.test(String(row.question || ""));
+    if (studyFrame && !cafeWork && !roleQ) {
+      return {
+        relevant: false,
+        score: 0,
+        evidence: ["study_or_class_frame"],
+        rejectReason: "side_mention_only",
+        tokenHits,
+      };
+    }
+  }
+  // Short specialty 「피킹」 needs warehouse context (not spaced 스피킹 leftovers)
+  if (tokenHits.includes("피킹") && /피킹|물류/.test(jobBlob)) {
+    if (!/(물류|출고|패킹|창고|센터|박스)/.test(hay)) {
+      return {
+        relevant: false,
+        score: 0,
+        evidence: ["token:피킹"],
+        rejectReason: "token_without_work_evidence",
+        tokenHits,
+      };
+    }
+  }
+
+  const evidence = [];
+  for (const t of tokenHits.filter(isSpecificJobToken).slice(0, 8)) evidence.push(`token:${t}`);
+  for (const c of domainCues.slice(0, 6)) evidence.push(`domain:${c}`);
+  for (const c of actionCues.slice(0, 4)) evidence.push(`action:${c}`);
+  for (const d of specificDutyHits.slice(0, 6)) evidence.push(`duty:${d}`);
+
+  // Need domain/target evidence (or specific duty) — generic verbs alone are insufficient
+  const hasWorkOrDuty =
+    domainCues.length > 0 || specificDutyHits.length > 0 || specificExpandedHits.length > 0;
+  if (!hasWorkOrDuty) {
+    return {
+      relevant: false,
+      score: tokenHits.length,
+      evidence,
+      rejectReason: "token_without_work_evidence",
+      tokenHits,
+    };
+  }
+
+  let score = 0;
+  for (const t of specificTitleHits) score += t.length >= 3 ? 3 : 2;
+  for (const t of new Set([...specificDutyHits, ...specificExpandedHits])) {
+    score += t.length >= 3 ? 2 : 1;
+  }
+  score += Math.min(3, domainCues.length);
+  score += Math.min(1, actionCues.length); // tiny boost only
+  if (sideCue) score -= 2;
+
+  return {
+    relevant: score >= 3,
+    score: Math.max(0, score),
+    evidence,
+    rejectReason: score >= 3 ? null : "weak_work_relevance",
+    tokenHits,
+  };
 }
 
 /**
  * Score how well a corpus case matches the user's hope-job wording.
  * @param {object} row
  * @param {string[]} tokens
+ * @param {{ jobTitle?: string, jobDuties?: string }} [ctx]
  */
-export function scoreCaseForJob(row, tokens = []) {
-  if (!tokens.length) return 0;
-  const hay = `${row.question || ""} ${row.answer || ""} ${row.answerSummary || ""} ${
-    row.occupationLabel || ""
-  }`.toLowerCase();
-  let score = 0;
-  for (const t of tokens) {
-    if (hay.includes(t)) score += t.length >= 3 ? 2 : 1;
-  }
-  return score;
+export function scoreCaseForJob(row, tokens = [], ctx = {}) {
+  return assessCaseWorkRelevance(row, tokens, ctx).score;
 }
 
 /**
@@ -315,10 +670,25 @@ export async function searchInterviewCases(query = {}) {
   const exclude = new Set(query.excludeIds || []);
   const limit = Math.max(1, Math.min(query.limit || 5, 20));
   const tokens = jobMatchTokens(`${jobLabel} ${query.jobDuties || ""}`);
-  const requireTitleMatch =
+  const relevanceCtx = { jobTitle: jobLabel, jobDuties: query.jobDuties || "" };
+  const hintInfo = query.occupationHint
+    ? OCCUPATION_MAP[String(query.occupationHint).toUpperCase()]
+    : null;
+  // Browsing a corpus bucket by its Korean label alone is metadata search —
+  // do not require every case to literally contain 「경영·사무」 tokens.
+  const corpusBucketBrowse =
+    Boolean(hintInfo) &&
+    (query.jobSource === "corpusHint" ||
+      jobLabel === hintInfo.ko ||
+      jobLabel === hintInfo.en ||
+      jobLabel === hintInfo.code);
+  // Custom / free-text / product titles always require work-relevant match.
+  const requireRelevance =
+    query.requireRelevance === true ||
     query.jobSource === "custom" ||
-    (Boolean(tokens.length) && !query.occupationHint && codes.length === Object.keys(OCCUPATION_MAP).length);
-  const minScore = query.minScore != null ? query.minScore : requireTitleMatch ? 1 : 0;
+    query.jobSource === "freeText" ||
+    query.jobSource === "product" ||
+    (Boolean(tokens.length) && !corpusBucketBrowse);
 
   const shardKeys = [];
   for (const code of codes) {
@@ -356,25 +726,33 @@ export async function searchInterviewCases(query = {}) {
   }
 
   const scored = pool
-    .map((row) => ({ row, score: scoreCaseForJob(row, tokens) }))
+    .map((row) => {
+      const assessment = assessCaseWorkRelevance(row, tokens, relevanceCtx);
+      return { row, ...assessment };
+    })
     .sort((a, b) => b.score - a.score || a.row.id.localeCompare(b.row.id));
 
-  const filtered = minScore > 0 ? scored.filter((s) => s.score >= minScore) : scored;
+  const filtered = requireRelevance
+    ? scored.filter((s) => s.relevant)
+    : scored;
+
   if (!filtered.length) {
+    const topReject = scored[0]?.rejectReason || "no_title_match";
     return {
       matches: [],
-      reason: "no_title_match",
+      reason: topReject,
       meta,
       status: "miss",
       codes,
       tokens,
+      relevanceNote: scored[0]?.evidence || [],
     };
   }
 
   // Prefer higher scores; rotate among equal top band using exclude size
   const topScore = filtered[0].score;
   const topBand = filtered.filter((s) => s.score === topScore || s.score >= topScore - 1);
-  const offset = (exclude.size * 17) % topBand.length;
+  const offset = (exclude.size * 17) % Math.max(1, topBand.length);
   const rotated = topBand.slice(offset).concat(topBand.slice(0, offset));
   return {
     matches: rotated.slice(0, limit).map((s) => s.row),
@@ -382,6 +760,7 @@ export async function searchInterviewCases(query = {}) {
     meta,
     status: "hit",
     codes,
+    relevanceEvidence: rotated[0]?.evidence || [],
   };
 }
 
@@ -429,9 +808,21 @@ function trimText(s, n) {
  * Keeps 1–2 sentences for read mode.
  */
 export function practiceAnswerFromCase(c) {
-  const raw = String(c.answerSummary || c.answer || "")
+  // Prefer raw answer — some label summaries are misaligned with the spoken Q/A.
+  const answer = String(c.answer || "")
     .replace(/\s+/g, " ")
     .trim();
+  const summary = String(c.answerSummary || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  let raw = answer;
+  if (!raw) raw = summary;
+  else if (summary) {
+    const sumToks = jobMatchTokens(summary).slice(0, 6);
+    const overlap = sumToks.filter((t) => answer.includes(t)).length;
+    // Keep summary only when raw is empty; never substitute a non-overlapping summary.
+    if (sumToks.length >= 3 && overlap === 0) raw = answer;
+  }
   if (!raw) return "";
   const sentences = raw.split(/(?<=[.?!。？！])/).map((s) => s.trim()).filter(Boolean);
   if (!sentences.length) return raw.slice(0, 120);
@@ -441,7 +832,7 @@ export function practiceAnswerFromCase(c) {
 /**
  * Provenance helpers for issued scripts.
  */
-export function provenanceForCase(c, generationSource) {
+export function provenanceForCase(c, generationSource, extras = {}) {
   if (!c) {
     return {
       searchSource: { corpus: null, status: "none" },
@@ -457,15 +848,21 @@ export function provenanceForCase(c, generationSource) {
       experience: c.experience,
       questionType: c.questionType,
       status: "hit",
+      relevanceEvidence: extras.relevanceEvidence || [],
     },
     generationSource,
     source: "aihub",
   };
 }
 
-export function provenanceNoHit(reason, generationSource) {
+export function provenanceNoHit(reason, generationSource, extras = {}) {
   return {
-    searchSource: { corpus: null, status: "miss", reason: reason || "no_match" },
+    searchSource: {
+      corpus: null,
+      status: "miss",
+      reason: reason || "no_match",
+      relevanceEvidence: extras.relevanceEvidence || [],
+    },
     generationSource,
     source: generationSource === "gpt" ? "gpt" : "fallback",
   };

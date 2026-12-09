@@ -6,7 +6,7 @@ export const metadata = {
   icons: { icon: "/favicon.svg" },
 };
 
-const ASSET_VERSION = "20260509j";
+const ASSET_VERSION = "20260509l";
 
 export default function RootLayout({ children }) {
   return (
