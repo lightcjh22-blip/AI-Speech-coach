@@ -3,10 +3,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { measureWav } from "../../../../lib/measure.js";
+import { bundlePath, measureScriptPath } from "../../../../lib/runtime.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+// Static refs so NFT keeps the tarball + measure script with this lambda.
+void bundlePath;
+void measureScriptPath;
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = Number(process.env.RATE_LIMIT_ACOUSTICS_MEASURE_MAX) || 8;

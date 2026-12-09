@@ -47,18 +47,36 @@ export async function measureWav(wavPath, ctx = {}) {
       stdio: ["pipe", "pipe", "pipe"],
       env: pythonChildEnv(runtime.python),
     });
+    const MAX_OUT = 256 * 1024;
     let stdout = "";
     let stderr = "";
+    let oversize = false;
     proc.stdout.on("data", (d) => {
+      if (oversize) return;
       stdout += d.toString();
+      if (stdout.length > MAX_OUT) {
+        oversize = true;
+        stdout = "";
+        try {
+          proc.kill("SIGKILL");
+        } catch {
+          /* ignore */
+        }
+      }
     });
     proc.stderr.on("data", (d) => {
-      stderr += d.toString();
+      if (stderr.length < 2048) stderr += d.toString();
     });
     proc.on("error", () =>
       resolve({ ok: false, reason: "measure process failed to start", engine: "parselmouth" })
     );
     proc.on("close", (code) => {
+      void stderr;
+      void code;
+      if (oversize) {
+        resolve({ ok: false, reason: "measure output too large", engine: "parselmouth" });
+        return;
+      }
       try {
         const data = JSON.parse(stdout || "{}");
         if (!data.ok) {
@@ -69,7 +87,6 @@ export async function measureWav(wavPath, ctx = {}) {
           });
           return;
         }
-        // Strip any unexpected fields; return only acoustic payload
         resolve({
           ok: true,
           engine: data.engine || "parselmouth",
@@ -85,9 +102,6 @@ export async function measureWav(wavPath, ctx = {}) {
           engine: "parselmouth",
         });
       }
-      // stderr kept local only — never returned to clients
-      void stderr;
-      void code;
     });
     proc.stdin.write(payload);
     proc.stdin.end();
