@@ -104,10 +104,16 @@ body {
 .screen--onboarding {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  /* flex-end clipped tall forms when body overflow was hidden; start from top + scroll */
+  justify-content: flex-start;
   padding: clamp(1.25rem, 5vw, 2rem);
   padding-bottom: calc(1.5rem + var(--safe-bottom));
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   animation: rise-in 0.7s ease-out both;
 }
 
@@ -699,8 +705,11 @@ body {
 }
 
 @media (min-width: 540px) {
-  .screen--onboarding {
-    justify-content: center;
+  /* Only center when the viewport is tall enough that the form fits */
+  @media (min-height: 900px) {
+    .screen--onboarding {
+      justify-content: safe center;
+    }
   }
 
   .hero__brand {
