@@ -1,7 +1,12 @@
 /**
- * Security MVP checks: static data block, session ownership, rate limits.
+ * Security MVP checks: SESSION_SECRET, static data block, session ownership,
+ * media IDOR, rate limits, expressAdapter client IP.
  * Run via: npm test
  */
+
+process.env.SESSION_SECRET =
+  process.env.SESSION_SECRET ||
+  "test-session-secret-32chars-minimum!!";
 
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -15,10 +20,15 @@ import {
   ensureSession,
   requireSession,
   getSessionUserId,
+  getSessionSecret,
+  MIN_SESSION_SECRET_LEN,
+  ownedMediaFilename,
+  isOwnedMediaFilename,
   SESSION_COOKIE,
   _resetSessionsForTests,
 } from "../lib/session.js";
 import { rateLimit } from "../lib/rateLimit.js";
+import { resolveClientIp } from "../lib/expressAdapter.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
@@ -46,6 +56,12 @@ function check(name, fn) {
   }
 }
 
+check("SESSION_SECRET is required and strong (env only)", () => {
+  const secret = getSessionSecret();
+  assert.ok(secret.length >= MIN_SESSION_SECRET_LEN);
+  assert.equal(secret, process.env.SESSION_SECRET);
+});
+
 check("parseCookies decodes values", () => {
   const c = parseCookies("a=1; speech_sid=abc%2Fdef; x=y");
   assert.equal(c.a, "1");
@@ -66,7 +82,6 @@ check("ensureSession ignores client-claimed userId", () => {
   assert.ok(userId.startsWith("u_"));
   assert.ok(String(headers["set-cookie"] || "").includes(SESSION_COOKIE));
 
-  // Second call with same cookie reuses server userId even if client claims another
   const sid = String(headers["set-cookie"]).split("=")[1].split(";")[0];
   const req2 = { headers: { cookie: `${SESSION_COOKIE}=${sid}` } };
   const res2 = { setHeader() {} };
@@ -136,6 +151,26 @@ check("requireSession allows matching owner", async () => {
   });
 });
 
+check("owned media filename encodes userId; foreign user rejected", () => {
+  const name = ownedMediaFilename("ref", "u_alice", "abc123", "mp3");
+  assert.equal(name, "ref_u_alice_abc123.mp3");
+  assert.equal(isOwnedMediaFilename(name, "ref", "u_alice", "mp3"), true);
+  assert.equal(isOwnedMediaFilename(name, "ref", "u_bob", "mp3"), false);
+  assert.equal(
+    isOwnedMediaFilename("ref_abc123.mp3", "ref", "u_alice", "mp3"),
+    false
+  );
+});
+
+check("resolveClientIp prefers x-forwarded-for (not 127.0.0.1)", () => {
+  assert.equal(
+    resolveClientIp({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }),
+    "203.0.113.9"
+  );
+  assert.equal(resolveClientIp({ "x-real-ip": "198.51.100.2" }), "198.51.100.2");
+  assert.equal(resolveClientIp({}), "0.0.0.0");
+});
+
 check("rateLimit returns 429 after max", async () => {
   const mw = rateLimit({ windowMs: 60_000, max: 2, keyFn: () => "k" });
   const hit = () =>
@@ -160,8 +195,11 @@ check("rateLimit returns 429 after max", async () => {
 });
 
 async function withServer(fn) {
-  const { app } = await import("../server.js");
-  const server = http.createServer(app);
+  const mod = await import("../server.js");
+  if (typeof mod._resetApiRateLimitsForTests === "function") {
+    mod._resetApiRateLimitsForTests();
+  }
+  const server = http.createServer(mod.app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   try {
@@ -252,21 +290,70 @@ asyncChecks.push(
 );
 
 asyncChecks.push(
-  check("HTTP: /api/tts is rate-limited", async () => {
+  check("HTTP: TTS GET refuses foreign owner filename (IDOR)", async () => {
     _resetSessionsForTests();
-    process.env.RATE_LIMIT_TTS_MAX = "2";
-    // Re-import won't rebuild limiters; exercise limiter unit already.
-    // Smoke: unauthenticated tts → 401 (session required before/with limit).
+    await withServer(async (port) => {
+      const start = await request(port, "POST", "/api/session/start", {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
+      });
+      assert.equal(start.status, 200);
+      const cookie = (Array.isArray(start.headers["set-cookie"])
+        ? start.headers["set-cookie"][0]
+        : start.headers["set-cookie"]
+      ).split(";")[0];
+
+      const foreign = await request(port, "GET", "/api/tts/ref_u_other_deadbeef.mp3", {
+        headers: { Cookie: cookie },
+      });
+      assert.equal(foreign.status, 403);
+
+      const clipForeign = await request(
+        port,
+        "GET",
+        "/api/clips/clip_u_other_deadbeef.mp3",
+        { headers: { Cookie: cookie } }
+      );
+      assert.equal(clipForeign.status, 403);
+    });
+  })
+);
+
+asyncChecks.push(
+  check("HTTP: /api/session/start is rate-limited", async () => {
+    _resetSessionsForTests();
+    const prev = process.env.RATE_LIMIT_SESSION_START_MAX;
+    process.env.RATE_LIMIT_SESSION_START_MAX = "2";
+    await withServer(async (port) => {
+      const statuses = [];
+      for (let i = 0; i < 3; i++) {
+        const res = await request(port, "POST", "/api/session/start", {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ age: "20", job: "학생", situation: "면접" }),
+        });
+        statuses.push(res.status);
+      }
+      assert.deepEqual(statuses, [200, 200, 429]);
+    });
+    if (prev == null) delete process.env.RATE_LIMIT_SESSION_START_MAX;
+    else process.env.RATE_LIMIT_SESSION_START_MAX = prev;
+  })
+);
+
+asyncChecks.push(
+  check("HTTP: /api/tts requires session (401 before abuse)", async () => {
     await withServer(async (port) => {
       const res = await request(port, "POST", "/api/tts", {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: "안녕하세요" }),
       });
-      assert.ok(res.status === 401 || res.status === 429);
+      assert.equal(res.status, 401);
     });
-    delete process.env.RATE_LIMIT_TTS_MAX;
   })
 );
 
-await Promise.all(asyncChecks.filter(Boolean));
+// Sequential — shared in-memory rate limiters key by IP on one process.
+for (const p of asyncChecks.filter(Boolean)) {
+  await p;
+}
 console.log(`\nsecurity tests done (${passed} assertions logged)`);

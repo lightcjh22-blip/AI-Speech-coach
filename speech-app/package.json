@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p ${PORT:-8787}",
     "start:express": "node server.js",
-    "test": "node test/pipeline.test.js && node test/security.test.js"
+    "test": "SESSION_SECRET=${SESSION_SECRET:-test-session-secret-32chars-minimum!!} node test/pipeline.test.js && SESSION_SECRET=${SESSION_SECRET:-test-session-secret-32chars-minimum!!} node test/security.test.js"
   },
   "engines": {
     "node": ">=20"

@@ -5,11 +5,18 @@
 
 import { app } from "../../../server.js";
 import { dispatchToExpress } from "../../../lib/expressAdapter.js";
+import { assertSessionSecretAtBoot } from "../../../lib/session.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+let secretChecked = false;
+
 async function handle(request) {
+  if (!secretChecked) {
+    assertSessionSecretAtBoot();
+    secretChecked = true;
+  }
   return dispatchToExpress(app, request);
 }
 

@@ -31,13 +31,15 @@ Grok Build 게시는 **Next.js**로 빌드됩니다. 루트 `index.html`만 있�
 | `ETRI_API_URL` | 아니오 | 기본 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor` |
 | `PORT` | 아니오 | 기본 `8787` |
 | `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (로컬 기본 `speech-app/data`, 게시 호스트는 `/tmp/…`) |
-| `SESSION_SECRET` | 아니오 | 세션 쿠키 서명 (없으면 `CURSOR_APP_ID` 또는 로컬 개발용 기본값) |
-| `RATE_LIMIT_ANALYZE_MAX` | 아니오 | `/api/analyze` 분당 한도 (기본 10) |
-| `RATE_LIMIT_TTS_MAX` | 아니오 | `/api/tts` 분당 한도 (기본 20) |
+| `SESSION_SECRET` | **예** (≥32자) | 세션 쿠키 HMAC. Cursor secrets bind / env만 — 코드에 폴백 없음. 없으면 기동·서명 거부 |
+| `RATE_LIMIT_SESSION_START_MAX` | 아니오 | `/api/session/start` 분당 한도 (기본 10, IP 키) |
+| `RATE_LIMIT_SCRIPTS_NEXT_MAX` | 아니오 | `/api/scripts/next` 분당 한도 (기본 30, 세션 키) |
+| `RATE_LIMIT_ANALYZE_MAX` | 아니오 | `/api/analyze` 분당 한도 (기본 6, 세션 키) |
+| `RATE_LIMIT_TTS_MAX` | 아니오 | `/api/tts` 분당 한도 (기본 15, 세션 키) |
 
-Published app: Cursor secrets로 `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` 바인딩. 이 VM/로컬에 값이 없어도 mock으로 기동됩니다.
+Published app: Cursor secrets로 `SESSION_SECRET` · `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` 바인딩. API 키 없이도 mock으로 동작하지만 `SESSION_SECRET`은 필수입니다.
 
-보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 쿠키 세션이 `userId` 소유권. `/api/analyze`·`/api/tts` 레이트리밋.
+보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 서명 쿠키가 `userId` 소유권. TTS/클립 파일명에 소유자 인코딩 + GET 검증(IDOR 차단). `/api/session/start`·`/api/scripts/next`·`/api/analyze`·`/api/tts` 레이트리밋. Next 어댑터는 `x-forwarded-for`로 `req.ip` 설정.
 
 ### ETRI env 설정
 

@@ -34,11 +34,12 @@ export async function ffmpegAvailable() {
  * @param {{
  *   sourcePath: string,
  *   clipsDir: string,
- *   specs: Array<{ start: number, end: number, label: string, reason?: string }>
+ *   specs: Array<{ start: number, end: number, label: string, reason?: string }>,
+ *   userId?: string,
  * }} opts
  * @returns {Promise<Array<{ id: string, url: string, label: string, reason: string, start: number, end: number, path: string }>>}
  */
-export async function trimClips({ sourcePath, clipsDir, specs }) {
+export async function trimClips({ sourcePath, clipsDir, specs, userId }) {
   if (!specs?.length) return [];
   const available = await ffmpegAvailable();
   if (!available) {
@@ -48,6 +49,9 @@ export async function trimClips({ sourcePath, clipsDir, specs }) {
 
   await fs.mkdir(clipsDir, { recursive: true });
   const out = [];
+  const safeUser = String(userId || "")
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 64);
 
   for (const spec of specs.slice(0, 3)) {
     const start = Math.max(0, Number(spec.start) || 0);
@@ -57,7 +61,10 @@ export async function trimClips({ sourcePath, clipsDir, specs }) {
     const padStart = Math.max(0, start - 0.15);
     const duration = Math.min(12, end - start + 0.3);
     const id = randomUUID().slice(0, 12);
-    const filename = `clip_${id}.mp3`;
+    // Encode owner in filename so GET /api/clips can refuse cross-session IDOR.
+    const filename = safeUser
+      ? `clip_${safeUser}_${id}.mp3`
+      : `clip_${id}.mp3`;
     const dest = path.join(clipsDir, filename);
 
     const result = await run("ffmpeg", [

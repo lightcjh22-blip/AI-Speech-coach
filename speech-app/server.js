@@ -36,9 +36,13 @@ import {
   requireSession,
   getSessionUserId,
   clearSession,
+  ownedMediaFilename,
+  isOwnedMediaFilename,
+  assertSessionSecretAtBoot,
 } from "./lib/session.js";
 import { rateLimit } from "./lib/rateLimit.js";
 import { resolveDataDir } from "./lib/dataDir.js";
+import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
@@ -64,19 +68,57 @@ const PUBLIC_ASSETS = {
   "/favicon.svg": "favicon.svg",
 };
 
+/** Prefer session userId; fall back to real client IP (adapter must set req.ip). */
+function sessionOrIpKey(req) {
+  return (
+    getSessionUserId(req) ||
+    req.sessionUserId ||
+    req.ip ||
+    req.socket?.remoteAddress ||
+    "anon"
+  );
+}
+
+const sessionStartLimiter = rateLimit({
+  windowMs: 60_000,
+  max: () => Number(process.env.RATE_LIMIT_SESSION_START_MAX) || 10,
+  message: "session start rate limit exceeded",
+  // First visit has no cookie yet — key by client IP.
+  keyFn: (req) => req.ip || req.socket?.remoteAddress || "anon",
+});
+
+const scriptsNextLimiter = rateLimit({
+  windowMs: 60_000,
+  max: () => Number(process.env.RATE_LIMIT_SCRIPTS_NEXT_MAX) || 30,
+  message: "scripts next rate limit exceeded",
+  keyFn: sessionOrIpKey,
+});
+
 const analyzeLimiter = rateLimit({
   windowMs: 60_000,
-  max: Number(process.env.RATE_LIMIT_ANALYZE_MAX) || 10,
+  max: () => Number(process.env.RATE_LIMIT_ANALYZE_MAX) || 6,
   message: "analyze rate limit exceeded",
-  keyFn: (req) => getSessionUserId(req) || req.ip || "anon",
+  keyFn: sessionOrIpKey,
 });
 
 const ttsLimiter = rateLimit({
   windowMs: 60_000,
-  max: Number(process.env.RATE_LIMIT_TTS_MAX) || 20,
+  max: () => Number(process.env.RATE_LIMIT_TTS_MAX) || 15,
   message: "tts rate limit exceeded",
-  keyFn: (req) => getSessionUserId(req) || req.ip || "anon",
+  keyFn: sessionOrIpKey,
 });
+
+/** Test helper — clear in-memory limiter windows */
+export function _resetApiRateLimitsForTests() {
+  for (const mw of [
+    sessionStartLimiter,
+    scriptsNextLimiter,
+    analyzeLimiter,
+    ttsLimiter,
+  ]) {
+    if (typeof mw.reset === "function") mw.reset();
+  }
+}
 
 await Promise.all(
   [UPLOAD_DIR, WAV_DIR, CLIPS_DIR, TTS_DIR, TAKES_DIR].map((d) =>
@@ -92,7 +134,8 @@ const upload = multer({
       cb(null, `${Date.now()}_${randomUUID().slice(0, 8)}${ext}`);
     },
   }),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  // Tighter upload ceiling to reduce analyze abuse / storage burn.
+  limits: { fileSize: 12 * 1024 * 1024 },
 });
 
 const app = express();
@@ -134,7 +177,7 @@ app.get("/api/scripts", requireSession(), async (req, res) => {
   });
 });
 
-app.post("/api/session/start", async (req, res) => {
+app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
   try {
     const body = req.body || {};
     const age = String(body.age || "").trim();
@@ -195,7 +238,7 @@ app.post("/api/session/reset", (req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/api/scripts/next", requireSession(), async (req, res) => {
+app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, res) => {
   try {
     const userId = req.sessionUserId;
     const { situation, practiceMode, job, goal, experience } = req.body || {};
@@ -251,13 +294,15 @@ app.post("/api/axes/ack", requireSession(), async (req, res) => {
 
 /**
  * Reference TTS for current speaking text (applicant/staff line only).
+ * Filename encodes owner userId — GET refuses cross-session IDOR.
  */
-app.post("/api/tts", ttsLimiter, requireSession(), async (req, res) => {
+app.post("/api/tts", requireSession(), ttsLimiter, async (req, res) => {
   try {
     const text = String(req.body?.text || "").trim();
     if (!text) return res.status(400).json({ error: "text required" });
     const id = randomUUID().slice(0, 10);
-    const outPath = path.join(TTS_DIR, `ref_${id}.mp3`);
+    const filename = ownedMediaFilename("ref", req.sessionUserId, id, "mp3");
+    const outPath = path.join(TTS_DIR, filename);
     const result = await synthesizeSpeech(text, outPath);
     if (!result.ok) {
       return res.json({
@@ -271,7 +316,7 @@ app.post("/api/tts", ttsLimiter, requireSession(), async (req, res) => {
       ok: true,
       mode: "live",
       url: `/api/tts/${path.basename(outPath)}`,
-      id: `ref_${id}`,
+      id: path.basename(outPath, ".mp3"),
     });
   } catch (err) {
     console.error(err);
@@ -281,8 +326,8 @@ app.post("/api/tts", ttsLimiter, requireSession(), async (req, res) => {
 
 app.get("/api/tts/:filename", requireSession(), (req, res) => {
   const name = path.basename(req.params.filename);
-  if (!/^ref_[a-zA-Z0-9_-]+\.mp3$/.test(name)) {
-    return res.status(400).json({ error: "invalid name" });
+  if (!isOwnedMediaFilename(name, "ref", req.sessionUserId, "mp3")) {
+    return res.status(403).json({ error: "forbidden" });
   }
   const filePath = path.join(TTS_DIR, name);
   if (!existsSync(filePath)) return res.status(404).json({ error: "not found" });
@@ -295,8 +340,8 @@ app.get("/api/tts/:filename", requireSession(), (req, res) => {
  */
 app.post(
   "/api/analyze",
-  analyzeLimiter,
   requireSession(),
+  analyzeLimiter,
   upload.single("audio"),
   async (req, res) => {
   const uploaded = req.file;
@@ -496,6 +541,7 @@ app.post(
         sourcePath: stages.wav.path || uploaded.path,
         clipsDir: CLIPS_DIR,
         specs: coach.clips,
+        userId,
       });
       // Attach takeId so UI stays take-isolated
       clips = clips.map((c) => ({ ...c, takeId }));
@@ -625,8 +671,15 @@ app.get(
 
 app.get("/api/clips/:filename", requireSession(), async (req, res) => {
   const name = path.basename(req.params.filename);
-  if (!/^clip_[a-zA-Z0-9_-]+\.mp3$/.test(name)) {
-    return res.status(400).json({ error: "invalid clip name" });
+  const userId = req.sessionUserId;
+  const nameOwned = isOwnedMediaFilename(name, "clip", userId, "mp3");
+  const storeOwned = nameOwned ? true : await userOwnsClipFilename(userId, name);
+  if (!nameOwned && !storeOwned) {
+    // Invalid shape or another session's clip — do not leak existence.
+    if (!/^clip_[a-zA-Z0-9_-]+\.mp3$/.test(name)) {
+      return res.status(400).json({ error: "invalid clip name" });
+    }
+    return res.status(403).json({ error: "forbidden" });
   }
   const filePath = path.join(CLIPS_DIR, name);
   if (!existsSync(filePath)) return res.status(404).json({ error: "not found" });
@@ -654,6 +707,7 @@ app.use((req, res) => {
 export { app, PUBLIC_ASSETS, DATA_DIR };
 
 function startServer() {
+  assertSessionSecretAtBoot();
   app.listen(PORT, "0.0.0.0", () => {
     const status = providerStatus();
     console.log(`speech-coach listening on http://127.0.0.1:${PORT}`);

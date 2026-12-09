@@ -208,6 +208,28 @@ export async function getTake(userId, takeId) {
   return (user.takes || []).find((t) => t.id === takeId) || null;
 }
 
+/**
+ * True when filename is listed on one of this user's takes (clip IDOR guard).
+ * @param {string} userId
+ * @param {string} filename basename only
+ */
+export async function userOwnsClipFilename(userId, filename) {
+  const name = String(filename || "");
+  if (!name || name.includes("/") || name.includes("\\") || name.includes("..")) {
+    return false;
+  }
+  const user = await getUser(userId);
+  if (!user) return false;
+  for (const take of user.takes || []) {
+    for (const clip of take.clips || []) {
+      const url = String(clip.url || "");
+      if (!url) continue;
+      if (url === `/api/clips/${name}` || url.endsWith(`/${name}`)) return true;
+    }
+  }
+  return false;
+}
+
 export async function listHistory(userId) {
   const user = await getUser(userId);
   if (!user) return { takes: [], turns: [], habitSummary: "", profile: null, axes: computeAxes([]) };

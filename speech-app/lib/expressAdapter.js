@@ -29,6 +29,8 @@ export async function dispatchToExpress(app, request) {
     headers["x-forwarded-proto"] = url.protocol.replace(":", "") || "https";
   }
 
+  const clientIp = resolveClientIp(headers);
+
   return new Promise((resolve, reject) => {
     const req = Readable.from(bodyBuf.length ? [bodyBuf] : []);
     req.method = request.method;
@@ -38,10 +40,12 @@ export async function dispatchToExpress(app, request) {
     req.httpVersion = "1.1";
     req.httpVersionMajor = 1;
     req.httpVersionMinor = 1;
-    req.ip = "127.0.0.1";
+    // Prefer real client IP (x-forwarded-for / x-real-ip). Never collapse all
+    // traffic to 127.0.0.1 — that breaks per-IP rate limits behind the gateway.
+    req.ip = clientIp;
     req.secure = headers["x-forwarded-proto"] === "https";
     req.socket = {
-      remoteAddress: "127.0.0.1",
+      remoteAddress: clientIp,
       encrypted: req.secure,
     };
     req.connection = req.socket;
@@ -204,6 +208,22 @@ export async function dispatchToExpress(app, request) {
       reject(err);
     }
   });
+}
+
+/**
+ * Client IP for rate limits behind Grok Build / Vercel / proxies.
+ * @param {Record<string, string>} headers
+ */
+export function resolveClientIp(headers) {
+  const xff = headers["x-forwarded-for"];
+  if (xff) {
+    const first = String(xff).split(",")[0].trim();
+    if (first) return first;
+  }
+  const real = headers["x-real-ip"];
+  if (real && String(real).trim()) return String(real).trim();
+  // Unknown — use a distinct sentinel so many clients are not keyed as one loopback IP.
+  return "0.0.0.0";
 }
 
 function guessMime(filePath) {

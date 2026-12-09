@@ -3,11 +3,16 @@
  */
 
 /**
- * @param {{ windowMs: number, max: number, keyFn?: (req: import("express").Request) => string, message?: string }} opts
+ * @param {{
+ *   windowMs: number,
+ *   max: number | (() => number),
+ *   keyFn?: (req: import("express").Request) => string,
+ *   message?: string
+ * }} opts
  */
 export function rateLimit(opts) {
   const windowMs = opts.windowMs;
-  const max = opts.max;
+  const maxOpt = opts.max;
   const keyFn =
     opts.keyFn ||
     ((req) =>
@@ -19,9 +24,16 @@ export function rateLimit(opts) {
   /** @type {Map<string, number[]>} */
   const hits = new Map();
 
-  return function rateLimitMiddleware(req, res, next) {
+  function resolveMax() {
+    const m = typeof maxOpt === "function" ? maxOpt() : maxOpt;
+    const n = Number(m);
+    return Number.isFinite(n) && n > 0 ? n : 1;
+  }
+
+  function rateLimitMiddleware(req, res, next) {
     const key = String(keyFn(req) || "unknown");
     const now = Date.now();
+    const max = resolveMax();
     let bucket = hits.get(key) || [];
     bucket = bucket.filter((t) => now - t < windowMs);
     if (bucket.length >= max) {
@@ -32,11 +44,15 @@ export function rateLimit(opts) {
     bucket.push(now);
     hits.set(key, bucket);
     next();
-  };
+  }
+
+  rateLimitMiddleware.reset = () => hits.clear();
+  return rateLimitMiddleware;
 }
 
-/** Test helper */
+/** Test helper — clear sliding window for a limiter created by rateLimit() */
 export function _resetRateLimitState(middleware) {
-  // no-op placeholder; each middleware closes over its own Map
-  void middleware;
+  if (middleware && typeof middleware.reset === "function") {
+    middleware.reset();
+  }
 }

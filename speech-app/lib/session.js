@@ -2,19 +2,59 @@
  * httpOnly signed cookie session → server-owned userId.
  * Stateless seal so serverless / multi-instance hosts keep ownership.
  * Client-supplied userId is never trusted for ownership.
+ *
+ * SESSION_SECRET must come from env / Cursor secret bind only — no shipped fallback.
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 export const SESSION_COOKIE = "speech_sid";
 const DEFAULT_MAX_AGE_SEC = 60 * 60 * 24 * 14; // 14 days
+/** Minimum entropy for SESSION_SECRET (chars). */
+export const MIN_SESSION_SECRET_LEN = 32;
+
+function isProdLike() {
+  return (
+    process.env.NODE_ENV === "production" ||
+    Boolean(process.env.VERCEL) ||
+    Boolean(process.env.CURSOR_APP_ID)
+  );
+}
+
+/**
+ * Resolve SESSION_SECRET from env only. No hardcoded / CURSOR_APP_ID fallback.
+ * @returns {string}
+ */
+export function getSessionSecret() {
+  const secret = process.env.SESSION_SECRET;
+  if (typeof secret !== "string" || !secret.trim()) {
+    const err = new Error(
+      "SESSION_SECRET is required (bind via Cursor secrets or set in env; no shipped fallback)"
+    );
+    err.code = "SESSION_SECRET_MISSING";
+    throw err;
+  }
+  if (secret.length < MIN_SESSION_SECRET_LEN) {
+    const err = new Error(
+      `SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LEN} characters`
+    );
+    err.code = "SESSION_SECRET_WEAK";
+    throw err;
+  }
+  return secret;
+}
+
+/**
+ * Fail closed when secret is missing/weak.
+ * Always throws on missing/weak secret (no shipped fallback).
+ * In production-like hosts this must run at boot before serving.
+ */
+export function assertSessionSecretConfigured() {
+  getSessionSecret();
+}
 
 function sessionSecret() {
-  return (
-    process.env.SESSION_SECRET ||
-    process.env.CURSOR_APP_ID ||
-    "speech-coach-dev-session-v1"
-  );
+  return getSessionSecret();
 }
 
 function seal(payload) {
@@ -30,7 +70,12 @@ function unseal(token) {
   const body = token.slice(0, idx);
   const sig = token.slice(idx + 1);
   if (!body || !sig) return null;
-  const expected = createHmac("sha256", sessionSecret()).update(body).digest("base64url");
+  let expected;
+  try {
+    expected = createHmac("sha256", sessionSecret()).update(body).digest("base64url");
+  } catch {
+    return null;
+  }
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
@@ -171,7 +216,58 @@ export function requireSession({ matchParam } = {}) {
   };
 }
 
+/** Sanitize userId for media filenames (ownership encoded in name). */
+export function safeUserIdForFilename(userId) {
+  return String(userId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+}
+
+/**
+ * Build owned media filename: `{prefix}_{userId}_{id}.{ext}`
+ */
+export function ownedMediaFilename(prefix, userId, id, ext) {
+  const u = safeUserIdForFilename(userId);
+  const safeId = String(id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+  const safeExt = String(ext || "bin").replace(/[^a-zA-Z0-9]/g, "");
+  return `${prefix}_${u}_${safeId}.${safeExt}`;
+}
+
+/**
+ * True when basename encodes the session userId as owner.
+ */
+export function isOwnedMediaFilename(name, prefix, userId, ext) {
+  const u = safeUserIdForFilename(userId);
+  if (!u) return false;
+  const safeExt = String(ext || "bin").replace(/[^a-zA-Z0-9]/g, "");
+  const re = new RegExp(
+    `^${prefix}_${u}_[a-zA-Z0-9_-]+\\.${safeExt}$`
+  );
+  return re.test(pathBasename(name));
+}
+
+function pathBasename(name) {
+  const s = String(name || "");
+  const i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"));
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+
 /** Test helper — signed cookies need no server map; kept for API compat */
 export function _resetSessionsForTests() {
   /* no-op: sessions are sealed in the cookie */
+}
+
+/**
+ * Call from process boot (Express listen / Next route).
+ * Production-like hosts fail closed; local/dev also require env (no shipped fallback)
+ * but the caller decides when to assert (tests set SESSION_SECRET first).
+ */
+export function assertSessionSecretAtBoot() {
+  try {
+    assertSessionSecretConfigured();
+  } catch (err) {
+    if (isProdLike()) {
+      console.error("[session] refusing to start:", err.message);
+      throw err;
+    }
+    throw err;
+  }
 }
