@@ -82,9 +82,38 @@ export async function parselmouthAvailable() {
 
 /**
  * Default remote Parselmouth worker when local Python is unavailable.
- * Override with ANALYSIS_WORKER_URL. Optional ANALYSIS_WORKER_SECRET header.
+ * Override with ANALYSIS_WORKER_URL (must be the acoustics worker host).
+ * Optional ANALYSIS_WORKER_SECRET header.
  */
 const DEFAULT_ANALYSIS_WORKER_URL = "https://speech-acoustics.apps.grok.bot";
+
+/**
+ * Resolve measure endpoint. Rejects coach self-URL mistakes that 404 as
+ * `{"error":"not found"}` (e.g. ANALYSIS_WORKER_URL pointed at speech-coach).
+ * @returns {string|null}
+ */
+export function resolveAnalysisWorkerEndpoint() {
+  const raw = process.env.ANALYSIS_WORKER_URL?.trim() || DEFAULT_ANALYSIS_WORKER_URL;
+  if (!raw) return null;
+  let base = raw.replace(/\/$/, "");
+  try {
+    const u = new URL(base);
+    const host = u.hostname.toLowerCase();
+    // Never call the coach app as the acoustics worker
+    if (host.includes("speech-coach") || host === "localhost" || host === "127.0.0.1") {
+      base = DEFAULT_ANALYSIS_WORKER_URL;
+    } else if (!host.includes("speech-acoustics") && !process.env.ANALYSIS_WORKER_URL?.trim()) {
+      base = DEFAULT_ANALYSIS_WORKER_URL;
+    }
+  } catch {
+    base = DEFAULT_ANALYSIS_WORKER_URL;
+  }
+  base = base.replace(/\/$/, "");
+  if (base.endsWith("/api/acoustics/measure")) return base;
+  // Strip accidental /api/health or other paths
+  base = base.replace(/\/api\/.*$/, "");
+  return `${base}/api/acoustics/measure`;
+}
 
 /**
  * Optional remote analysis worker (explicit URL or default speech-acoustics).
@@ -92,9 +121,8 @@ const DEFAULT_ANALYSIS_WORKER_URL = "https://speech-acoustics.apps.grok.bot";
  * @param {object} ctx
  */
 async function measureViaWorker(wavPath, ctx) {
-  const url =
-    process.env.ANALYSIS_WORKER_URL?.trim() || DEFAULT_ANALYSIS_WORKER_URL;
-  if (!url) return null;
+  const endpoint = resolveAnalysisWorkerEndpoint();
+  if (!endpoint) return null;
   try {
     const buf = await fs.readFile(wavPath);
     const form = new FormData();
@@ -112,10 +140,6 @@ async function measureViaWorker(wavPath, ctx) {
         genderGroup: ctx.genderGroup || null,
       })
     );
-    const base = url.replace(/\/$/, "");
-    const endpoint = base.endsWith("/api/acoustics/measure")
-      ? base
-      : `${base}/api/acoustics/measure`;
     const headers = {};
     if (process.env.ANALYSIS_WORKER_SECRET?.trim()) {
       headers["x-analysis-secret"] = process.env.ANALYSIS_WORKER_SECRET.trim();
@@ -133,9 +157,15 @@ async function measureViaWorker(wavPath, ctx) {
       } catch {
         /* ignore */
       }
+      let host = "worker";
+      try {
+        host = new URL(endpoint).host;
+      } catch {
+        /* ignore */
+      }
       return {
         ok: false,
-        reason: `분석 워커 HTTP ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`,
+        reason: `분석 워커 HTTP ${res.status} (${host})${detail ? `: ${detail.slice(0, 120)}` : ""}`,
         engine: "worker",
       };
     }
