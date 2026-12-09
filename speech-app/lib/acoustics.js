@@ -81,18 +81,38 @@ export async function parselmouthAvailable() {
 }
 
 /**
- * Optional remote analysis worker (same app may point ANALYSIS_WORKER_URL here).
+ * Default Grok Build slug for the Parselmouth measure worker when the
+ * publish host has no system Python and no bundled runtime in-pack.
+ * Override with ANALYSIS_WORKER_URL.
+ */
+const DEFAULT_ANALYSIS_WORKER_URL = "https://speech-acoustics.apps.grok.bot";
+
+/**
+ * Optional remote analysis worker (ANALYSIS_WORKER_URL or default slug).
  * @param {string} wavPath
  * @param {object} ctx
  */
 async function measureViaWorker(wavPath, ctx) {
-  const url = process.env.ANALYSIS_WORKER_URL?.trim();
+  const url =
+    process.env.ANALYSIS_WORKER_URL?.trim() || DEFAULT_ANALYSIS_WORKER_URL;
   if (!url) return null;
   try {
     const buf = await fs.readFile(wavPath);
     const form = new FormData();
     form.append("audio", new Blob([buf], { type: "audio/wav" }), "take.wav");
-    form.append("context", JSON.stringify(ctx || {}));
+    form.append(
+      "context",
+      JSON.stringify({
+        speechStart: ctx.speechStart ?? null,
+        speechEnd: ctx.speechEnd ?? null,
+        vowelHint: ctx.vowelHint ?? null,
+        script: ctx.script || "",
+        transcript: ctx.transcript || "",
+        words: ctx.words || [],
+        mode: ctx.mode || "read",
+        genderGroup: ctx.genderGroup || null,
+      })
+    );
     const base = url.replace(/\/$/, "");
     const endpoint = base.endsWith("/api/acoustics/measure")
       ? base
@@ -108,14 +128,27 @@ async function measureViaWorker(wavPath, ctx) {
       signal: AbortSignal.timeout(90_000),
     });
     if (!res.ok) {
+      let detail = "";
+      try {
+        detail = await res.text();
+      } catch {
+        /* ignore */
+      }
       return {
         ok: false,
-        reason: `분석 워커 HTTP ${res.status}`,
+        reason: `분석 워커 HTTP ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ""}`,
         engine: "worker",
       };
     }
     const data = await res.json();
-    return { ok: true, ...data, engine: data.engine || "worker" };
+    if (!data?.ok) {
+      return {
+        ok: false,
+        reason: data?.reason || "분석 워커 측정 실패",
+        engine: data?.engine || "worker",
+      };
+    }
+    return { ok: true, ...data, engine: data.engine || "parselmouth" };
   } catch (err) {
     return { ok: false, reason: `분석 워커 호출 실패: ${err.message}`, engine: "worker" };
   }
@@ -324,7 +357,8 @@ export async function measureRecording(wavPath, ctx = {}) {
 }
 
 /**
- * Prefer ANALYSIS_WORKER_URL, then Parselmouth, then Praat CLI.
+ * Prefer in-process Parselmouth/Praat, then ANALYSIS_WORKER_URL (or default
+ * speech-acoustics worker), then local_dsp for F0/intensity only.
  */
 async function measureAdvancedAcoustics(wavPath, ctx) {
   const deferred = {
@@ -348,14 +382,7 @@ async function measureAdvancedAcoustics(wavPath, ctx) {
     },
   };
 
-  const worker = await measureViaWorker(wavPath, ctx);
-  if (worker?.ok && (worker.pitch || worker.formants)) {
-    return {
-      pitch: worker.pitch || deferred.pitch,
-      intensity: worker.intensity || deferred.intensity,
-      formants: worker.formants || deferred.formants,
-    };
-  }
+  let lastWorkerFail = null;
 
   if (await parselmouthAvailable()) {
     const pm = await measureViaParselmouth(wavPath, ctx);
@@ -383,6 +410,18 @@ async function measureAdvancedAcoustics(wavPath, ctx) {
     return { pitch, intensity, formants };
   }
 
+  const worker = await measureViaWorker(wavPath, ctx);
+  if (worker?.ok && (worker.pitch || worker.formants)) {
+    return {
+      pitch: worker.pitch || deferred.pitch,
+      intensity: worker.intensity || deferred.intensity,
+      formants: worker.formants || deferred.formants,
+    };
+  }
+  if (worker && worker.ok === false) {
+    lastWorkerFail = worker.reason;
+  }
+
   // Publish hosts without Python: honest local_dsp (never labeled as Praat)
   if (ctx.samples && ctx.sampleRate) {
     return {
@@ -391,6 +430,7 @@ async function measureAdvancedAcoustics(wavPath, ctx) {
       formants: {
         status: "deferred",
         reason:
+          lastWorkerFail ||
           "Praat/Parselmouth 없음 — 모음 F1·F2 미측정 (local_dsp는 F0·세기만). deferred=미완료",
         vowels: [],
         engine: null,
@@ -398,9 +438,9 @@ async function measureAdvancedAcoustics(wavPath, ctx) {
     };
   }
 
-  if (worker && worker.ok === false) {
-    deferred.formants.reason = worker.reason;
-    deferred.pitch.reason = worker.reason;
+  if (lastWorkerFail) {
+    deferred.formants.reason = lastWorkerFail;
+    deferred.pitch.reason = lastWorkerFail;
   }
   return deferred;
 }
