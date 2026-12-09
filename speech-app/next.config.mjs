@@ -8,7 +8,7 @@ const TRACE_ASSETS = [
 const nextConfig = {
   poweredByHeader: false,
   // Keep native / binary packages out of the webpack bundle
-  serverExternalPackages: ["express", "multer", "ffmpeg-static", "tar"],
+  serverExternalPackages: ["express", "multer", "ffmpeg-static"],
   // Ship AI Hub tarball + ffmpeg binary with API lambdas (all key shapes)
   outputFileTracingIncludes: {
     "/api/health": TRACE_ASSETS,

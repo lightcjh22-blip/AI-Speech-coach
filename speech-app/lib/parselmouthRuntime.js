@@ -6,9 +6,9 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { x as tarExtract } from "tar";
 import { resolveDataDir } from "./dataDir.js";
 import { appRootCandidates } from "./bundlePaths.js";
+import { extractTgz } from "./extractTgz.js";
 
 let ensurePromise = null;
 let cachedPython = null;
@@ -62,7 +62,7 @@ export async function ensureParselmouthRuntime() {
 
     await fsp.mkdir(root, { recursive: true });
     try {
-      await tarExtract({ file: bundle, cwd: root });
+      await extractTgz(bundle, root);
     } catch (err) {
       return {
         ok: false,

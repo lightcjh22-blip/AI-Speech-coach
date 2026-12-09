@@ -9,11 +9,9 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import { createReadStream } from "node:fs";
-import { createGunzip } from "node:zlib";
-import { pipeline } from "node:stream/promises";
-import { x as tarExtract } from "tar";
 import { resolveDataDir } from "./dataDir.js";
 import { resolveAihubBundlePath } from "./bundlePaths.js";
+import { extractTgz } from "./extractTgz.js";
 
 export const AIHUB_CORPUS_ID = "aihub:71592";
 
@@ -80,7 +78,7 @@ export function resolveAihubDir() {
  * Extract bundled AI Hub index (speech-app/bundled/aihub-interview.tgz) into
  * resolveAihubDir() when meta.json is missing. Distinguishes index_missing
  * (no bundle/extract) from search miss after a ready index.
- * Uses npm `tar` (no system tar required on publish hosts).
+ * Uses system `tar` (with optional npm tar fallback) — no static import of `tar`.
  * @returns {Promise<{ ok: boolean, via?: string, reason?: string, dir?: string, bundle?: string|null }>}
  */
 export async function ensureAihubIndexFromBundle() {
@@ -102,23 +100,14 @@ export async function ensureAihubIndexFromBundle() {
   const parent = path.dirname(dir);
   try {
     // tarball top-level folder is aihub-interview/
-    await tarExtract({ file: bundle, cwd: parent });
+    await extractTgz(bundle, parent);
   } catch (err) {
-    // Fallback stream extract if file-path extract fails
-    try {
-      await pipeline(
-        createReadStream(bundle),
-        createGunzip(),
-        tarExtract({ cwd: parent })
-      );
-    } catch (err2) {
-      return {
-        ok: false,
-        reason: `bundle_extract_failed: ${err2.message || err.message}`,
-        dir,
-        bundle,
-      };
-    }
+    return {
+      ok: false,
+      reason: `bundle_extract_failed: ${err.message}`,
+      dir,
+      bundle,
+    };
   }
 
   try {
