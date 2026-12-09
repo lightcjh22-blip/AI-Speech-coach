@@ -6,6 +6,7 @@ import * as sttMod from "./stt.js";
 import * as openaiCoach from "./coach.js";
 import { hasElevenLabs } from "./elevenlabs.js";
 import { hasEtri } from "./etri.js";
+import { parselmouthAvailable } from "./acoustics.js";
 
 function envFlag(name) {
   return Boolean(process.env[name]?.trim());
@@ -41,7 +42,26 @@ export function providerStatus() {
     hasApiKey: keys.openai,
     hasElevenLabs: keys.elevenlabs,
     hasEtri: keys.etri,
-    formants: "deferred_without_praat",
+    // Honest: deferred only when engines absent — callers must not treat as done
+    formants: process.env.ANALYSIS_WORKER_URL?.trim()
+      ? "worker_configured"
+      : "praat_or_parselmouth_required",
+    analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
+  };
+}
+
+/** Async health extras (Parselmouth probe). */
+export async function providerStatusAsync() {
+  const base = providerStatus();
+  const pm = await parselmouthAvailable();
+  return {
+    ...base,
+    parselmouth: pm,
+    formants: base.analysisWorker
+      ? "worker_configured"
+      : pm
+        ? "parselmouth_ready"
+        : "praat_or_parselmouth_required",
   };
 }
 

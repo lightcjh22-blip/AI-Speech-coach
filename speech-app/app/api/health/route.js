@@ -8,16 +8,26 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { providerStatus } = await import("../../../lib/providers.js");
-    const { ffmpegAvailable } = await import("../../../lib/audio.js");
-    const providers = providerStatus();
+    const { providerStatusAsync } = await import("../../../lib/providers.js");
+    const { ffmpegAvailable, resolveFfmpegBin } = await import("../../../lib/audio.js");
+    const { ensureAihubIndexFromBundle } = await import("../../../lib/aihubInterview.js");
+    const providers = await providerStatusAsync();
+    const aihub = await ensureAihubIndexFromBundle();
     return Response.json({
       ok: true,
       runtime: "next-app-router",
       providers,
       keys: providers.keys,
       ffmpeg: await ffmpegAvailable(),
-      formants: "praat_optional_deferred",
+      ffmpegBin: resolveFfmpegBin(),
+      parselmouth: providers.parselmouth,
+      formants: providers.formants,
+      aihubIndex: {
+        ready: aihub.ok,
+        via: aihub.via || null,
+        reason: aihub.reason || null,
+      },
+      analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
       ts: new Date().toISOString(),
     });
   } catch (err) {

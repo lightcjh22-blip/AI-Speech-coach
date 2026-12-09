@@ -16,15 +16,17 @@ import {
   upsertUser,
   getPriorContext,
   appendTake,
+  updateTakeInPlace,
   listHistory,
   getTake,
   ackUnlockNotifications,
   hashContent,
 } from "./lib/store.js";
-import { providerStatus, transcribe, generateFeedback } from "./lib/providers.js";
+import { providerStatus, providerStatusAsync, transcribe, generateFeedback } from "./lib/providers.js";
 import { trimClips } from "./lib/clips.js";
-import { toMonoWav, ffmpegAvailable } from "./lib/audio.js";
-import { measureRecording } from "./lib/acoustics.js";
+import { toMonoWav, ffmpegAvailable, resolveFfmpegBin } from "./lib/audio.js";
+import { measureRecording, parselmouthAvailable } from "./lib/acoustics.js";
+import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
@@ -57,7 +59,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509n";
+const ASSET_VERSION = "20260509o";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -172,13 +174,25 @@ app.use("/data", (_req, res) => {
 });
 
 app.get("/api/health", async (_req, res) => {
-  const providers = providerStatus();
+  const providers = await providerStatusAsync();
+  const aihub = await ensureAihubIndexFromBundle();
   res.json({
     ok: true,
+    runtime: "express",
     providers,
     keys: providers.keys,
     ffmpeg: await ffmpegAvailable(),
-    formants: "praat_optional_deferred",
+    ffmpegBin: resolveFfmpegBin(),
+    parselmouth: await parselmouthAvailable(),
+    formants: providers.formants,
+    aihubIndex: {
+      ready: aihub.ok,
+      via: aihub.via || null,
+      reason: aihub.reason || null,
+      dir: aihub.dir || null,
+    },
+    analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
+    ts: new Date().toISOString(),
   });
 });
 
@@ -257,6 +271,7 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
 
 app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
   try {
+    await ensureAihubIndexFromBundle();
     const body = req.body || {};
     const age = String(body.age || "").trim();
     const jobs = resolveJobSelection(body);
@@ -797,6 +812,181 @@ app.post(
     await safeUnlink(uploaded.path);
   }
 });
+
+/**
+ * Re-analyze an existing take in place: reuse transcript/words, refresh
+ * WAV→acoustics→ETRI (scripted). Does not append a new take (no double count).
+ */
+app.post(
+  "/api/takes/:userId/:takeId/reanalyze",
+  requireSession({ matchParam: "userId" }),
+  analyzeLimiter,
+  async (req, res) => {
+    const userId = req.sessionUserId;
+    const takeId = req.params.takeId;
+    const stages = {};
+    const tAll = Date.now();
+    try {
+      const take = await getTake(userId, takeId);
+      if (!take) return res.status(404).json({ error: "take not found" });
+
+      const practiceMode = take.practiceMode || "read";
+      const scriptText = take.scriptText || "";
+      const question = take.question || "";
+      const genderGroup =
+        req.body?.genderGroup === "male" || req.body?.genderGroup === "female"
+          ? req.body.genderGroup
+          : null;
+
+      // Resolve audio: prefer stored wav, else original under takes/
+      let sourcePath = take.wavPath && existsSync(take.wavPath) ? take.wavPath : null;
+      if (!sourcePath) {
+        const origGuess = path.join(TAKES_DIR, `${takeId}_orig${take.originalExt || ".webm"}`);
+        if (existsSync(origGuess)) sourcePath = origGuess;
+      }
+      if (!sourcePath) {
+        return res.status(409).json({
+          error: "audio missing",
+          reason: "원본/WAV가 서버에 없음 — 서버리스 /tmp가 비었거나 다른 인스턴스입니다. 같은 기기 세션에서 방금 녹음한 카드만 재분석 가능합니다.",
+          takeId,
+          failedAt: "audio_resolve",
+        });
+      }
+
+      const tWav = Date.now();
+      const wav = await toMonoWav(sourcePath, WAV_DIR);
+      stages.wav = {
+        ok: wav.ok,
+        ms: Date.now() - tWav,
+        via: wav.via || null,
+        reason: wav.ok ? null : "ffmpeg mono WAV 실패",
+      };
+      let wavPath = wav.wavPath;
+      if (wavPath) {
+        const stableWav = path.join(WAV_DIR, `${takeId}.wav`);
+        await fs.rename(wavPath, stableWav).catch(async () => {
+          await fs.copyFile(wavPath, stableWav);
+        });
+        wavPath = stableWav;
+        stages.wav.path = wavPath;
+      }
+
+      if (!wavPath) {
+        return res.status(422).json({
+          error: "wav conversion failed",
+          failedAt: "ffmpeg",
+          stages,
+          takeId,
+        });
+      }
+
+      const tAc = Date.now();
+      const acoustics = await measureRecording(wavPath, {
+        script: scriptText,
+        transcript: take.transcript || "",
+        words: take.words || [],
+        mode: practiceMode,
+        genderGroup,
+        vowelHint: req.body?.vowelHint || null,
+      });
+      stages.acoustics = {
+        ok: acoustics.valid,
+        ms: Date.now() - tAc,
+        detail: acoustics.stages,
+        reason: acoustics.reason,
+      };
+
+      const alignment = alignScript({
+        script: scriptText,
+        transcript: take.transcript || "",
+        mode: practiceMode,
+        words: take.words || [],
+      });
+      stages.align = { ok: true, ms: 0, reusedTranscript: true };
+
+      const tEtri = Date.now();
+      let etri = take.etri && take.etri.status === "valid" ? take.etri : null;
+      if (etri) {
+        stages.etri = {
+          ok: true,
+          ms: 0,
+          status: etri.status,
+          reused: true,
+        };
+      } else if (practiceMode === "free") {
+        etri = {
+          status: "skipped",
+          reason: "자유답변 — ETRI 낭독 평가 대상 아님",
+          takeId,
+        };
+        stages.etri = { ok: false, ms: Date.now() - tEtri, status: etri.status };
+      } else {
+        etri = await evaluatePronunciation({
+          wavPath,
+          script: scriptText || question,
+          takeId,
+          mode: practiceMode,
+        });
+        stages.etri = {
+          ok: etri.status === "valid",
+          ms: Date.now() - tEtri,
+          status: etri.status,
+          reused: false,
+        };
+      }
+
+      const saved = await updateTakeInPlace(userId, takeId, {
+        wavPath,
+        observations: acoustics.observations,
+        etri,
+        alignment,
+        stages: {
+          ...(take.stages || {}),
+          reanalyze: { ...stages, totalMs: Date.now() - tAll },
+        },
+        // Keep STT provenance; mark reanalyze engine
+        reanalyzeMode: "reuse_transcript",
+      });
+
+      if (!saved) {
+        return res.status(500).json({ error: "update failed", takeId });
+      }
+
+      res.json({
+        takeId,
+        reusedTranscript: true,
+        reanalyzedAt: saved.take.reanalyzedAt,
+        observations: acoustics.observations,
+        etri: {
+          status: etri.status,
+          reason: etri.reason,
+          rawScore: etri.rawScore ?? null,
+          scale: etri.scale ?? null,
+          resultCode: etri.resultCode ?? null,
+          returnObject: etri.returnObject ?? null,
+          reused: Boolean(stages.etri?.reused),
+        },
+        alignment,
+        axes: saved.axes,
+        stages: saved.take.stages,
+        audio: {
+          takeId,
+          fullUrl: `/api/takes/${userId}/${takeId}/audio`,
+        },
+        assetVersion: ASSET_VERSION,
+        providers: await providerStatusAsync(),
+      });
+    } catch (err) {
+      console.error("[reanalyze]", err);
+      res.status(500).json({
+        error: "reanalyze failed",
+        takeId,
+        failedAt: "unknown",
+        reason: String(err.message || err),
+      });
+    }
+  }
+);
 
 /** Full take audio (WAV) — take-isolated playback */
 app.get(

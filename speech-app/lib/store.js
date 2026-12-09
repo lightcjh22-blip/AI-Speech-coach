@@ -224,6 +224,60 @@ export async function getTake(userId, takeId) {
 }
 
 /**
+ * In-place update of an existing take (reanalyze). Does NOT append a new take,
+ * so practice counts / unlock evidence are not double-counted. contentHash kept.
+ * @param {string} userId
+ * @param {string} takeId
+ * @param {object} patch
+ */
+export async function updateTakeInPlace(userId, takeId, patch = {}) {
+  const store = await readStore();
+  const user = store.users[userId];
+  if (!user?.takes?.length) return null;
+  const idx = user.takes.findIndex((t) => t.id === takeId);
+  if (idx < 0) return null;
+
+  const prev = user.takes[idx];
+  const next = {
+    ...prev,
+    ...patch,
+    id: prev.id,
+    createdAt: prev.createdAt,
+    contentHash: prev.contentHash,
+    reanalyzedAt: new Date().toISOString(),
+    analysisVersion: (prev.analysisVersion || 1) + 1,
+  };
+  // Never let a reanalyze wipe identity / script provenance accidentally
+  next.question = patch.question ?? prev.question;
+  next.scriptText = patch.scriptText ?? prev.scriptText;
+  next.practiceMode = patch.practiceMode ?? prev.practiceMode;
+  next.situation = patch.situation ?? prev.situation;
+  next.jobTitle = patch.jobTitle ?? prev.jobTitle;
+  next.job = patch.job ?? prev.job;
+  next.transcript = patch.transcript ?? prev.transcript;
+  next.transcriptRaw = patch.transcriptRaw ?? prev.transcriptRaw ?? next.transcript;
+  next.words = patch.words ?? prev.words;
+  next.segments = patch.segments ?? prev.segments;
+
+  user.takes[idx] = next;
+  user.updatedAt = next.reanalyzedAt;
+  // Recompute axes from full history (same takes, updated observations) — no extra take row
+  const axes = computeAxes(user.takes);
+  const fresh = newlyUnlockedAxes(user.unlockedAxisIds || [], axes);
+  user.unlockedAxisIds = AXIS_IDS.filter((id) => axes.axes[id].unlocked);
+  const notify = fresh.filter((id) => !(user.notifiedUnlocks || []).includes(id));
+  if (notify.length) {
+    user.notifiedUnlocks = [...new Set([...(user.notifiedUnlocks || []), ...notify])];
+  }
+  await scheduleWrite();
+  return {
+    take: next,
+    axes: { ...axes, newlyUnlocked: notify },
+    habitSummary: user.habitSummary || "",
+  };
+}
+
+/**
  * True when filename is listed on one of this user's takes (clip IDOR guard).
  * @param {string} userId
  * @param {string} filename basename only
@@ -269,12 +323,16 @@ function summarizeTake(t) {
     status: t.status,
     situation: t.situation,
     practiceMode: t.practiceMode,
+    jobTitle: t.jobTitle || t.job || null,
     question: t.question,
     scriptText: t.scriptText,
     transcript: t.transcript,
     feedbackText: t.feedbackText,
     habits: t.habits,
     clips: t.clips,
+    hasAudio: Boolean(t.wavPath),
+    originalExt: t.originalExt || null,
+    reanalyzedAt: t.reanalyzedAt || null,
     observations: {
       rate: t.observations?.rate || null,
       strength: t.observations?.strength
@@ -298,7 +356,21 @@ function summarizeTake(t) {
           }
         : null,
       formants: t.observations?.formants
-        ? { status: t.observations.formants.status, reason: t.observations.formants.reason }
+        ? {
+            status: t.observations.formants.status,
+            reason: t.observations.formants.reason,
+            engine: t.observations.formants.engine || null,
+          }
+        : null,
+      pitch: t.observations?.pitch
+        ? {
+            status: t.observations.pitch.status,
+            unit: t.observations.pitch.unit,
+            f0: t.observations.pitch.f0 || null,
+            endDeltaHz: t.observations.pitch.endDeltaHz ?? null,
+            reason: t.observations.pitch.reason || null,
+            engine: t.observations.pitch.engine || null,
+          }
         : null,
     },
     alignment: t.alignment
@@ -309,7 +381,14 @@ function summarizeTake(t) {
           note: t.alignment.note,
         }
       : null,
-    etri: t.etri ? { status: t.etri.status, reason: t.etri.reason, rawScore: t.etri.rawScore } : null,
+    etri: t.etri
+      ? {
+          status: t.etri.status,
+          reason: t.etri.reason,
+          rawScore: t.etri.rawScore ?? null,
+          scale: t.etri.scale ?? null,
+        }
+      : null,
     mode: t.mode,
     sttProvider: t.sttProvider,
   };
