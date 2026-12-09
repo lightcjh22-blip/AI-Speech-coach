@@ -328,6 +328,7 @@
           goal: profile.goal,
           experience: profile.experience || "",
           genderGroup: profile.genderGroup || null,
+          accessCode: profile.accessCode || "",
         }),
       });
       if (!res.ok) {
@@ -920,6 +921,7 @@
       setStatus("희망 직무를 직접 입력해 주세요.");
       return;
     }
+    const accessCode = document.getElementById("access-code")?.value.trim() || "";
     profile = {
       age,
       job: jobTitle,
@@ -932,6 +934,7 @@
       goal,
       experience,
       genderGroup,
+      accessCode,
     };
     startChat();
   });
@@ -956,6 +959,10 @@
 
   fetch("/api/health", fetchOpts)
     .then((r) => r.json())
-    .then((d) => setModeBadge(d.providers))
+    .then((d) => {
+      const wrap = document.getElementById("access-code-wrap");
+      if (wrap && d.accessCodeRequired) wrap.hidden = false;
+      if (d.providers) setModeBadge(d.providers);
+    })
     .catch(() => {});
 })();

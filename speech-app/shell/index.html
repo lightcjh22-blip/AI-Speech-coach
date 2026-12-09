@@ -62,6 +62,11 @@
           <input id="age" name="age" type="number" min="16" max="80" inputmode="numeric" placeholder="예: 24" required />
         </label>
 
+        <label class="field" id="access-code-wrap" hidden>
+          <span class="field__label">연습 접속 코드</span>
+          <input id="access-code" name="accessCode" type="password" autocomplete="off" maxlength="64" placeholder="운영자가 안내한 코드" />
+        </label>
+
         <fieldset class="field field--situation">
           <legend class="field__label">어떤 직무에 지원하시나요?</legend>
           <label class="field">
@@ -116,8 +121,9 @@
           <ul class="privacy-note__list">
             <li>녹음·전사·대본·나이/직군 등 연습 프로필이 이 앱 서버에 저장됩니다.</li>
             <li>STT·TTS·코칭을 위해 ElevenLabs·OpenAI 등 외부 API로 음성이 전송될 수 있습니다. 키가 없으면 모의/폴백으로 동작합니다.</li>
+            <li>운영자가 음향 워커를 켠 경우, 모음·피치 측정을 위해 녹음 WAV가 별도 분석 워커로 전송될 수 있습니다(전사·대본 본문은 보내지 않음).</li>
+            <li>ETRI 발음평가를 켠 경우 HTTPS 게이트웨이로만 전송합니다.</li>
             <li>인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지 않도록 설계되어 있습니다.</li>
-            <li>모음 F1·F2(Praat) 로컬 측정은 현재 연결되지 않았습니다.</li>
           </ul>
         </aside>
 

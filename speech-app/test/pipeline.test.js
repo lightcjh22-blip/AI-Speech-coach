@@ -227,13 +227,11 @@ check("banned meta phrases rejected", () => {
   assert.equal(v.ok, false);
 });
 
-check("ETRI default URL is epretx WiseASR_PronunciationKor", () => {
+check("ETRI has no cleartext default URL", () => {
   delete process.env.ETRI_API_URL;
-  assert.equal(
-    DEFAULT_ETRI_API_URL,
-    "http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor"
-  );
-  assert.equal(etriApiUrl(), DEFAULT_ETRI_API_URL);
+  delete process.env.ETRI_ALLOW_INSECURE;
+  assert.equal(DEFAULT_ETRI_API_URL, "");
+  assert.equal(etriApiUrl(), "");
 });
 
 check("wavToRawPcm strips RIFF header", () => {
@@ -256,6 +254,8 @@ const freeSkip = await evaluatePronunciation({
   mode: "free",
 });
 check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
+  const prevWorker = process.env.ANALYSIS_WORKER_URL;
+  delete process.env.ANALYSIS_WORKER_URL;
   const s = providerStatus();
   assert.ok(s.keys);
   assert.equal(typeof s.keys.elevenlabs, "boolean");
@@ -263,8 +263,10 @@ check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
   assert.equal(typeof s.keys.etri, "boolean");
   assert.equal(typeof s.keys.session, "boolean");
   assert.equal("etriUrl" in s, false);
-  assert.equal(s.formants, "worker_configured");
-  assert.equal(s.analysisWorker, true);
+  assert.equal(s.analysisWorker, false);
+  assert.equal(s.formants, "praat_or_parselmouth_required");
+  if (prevWorker == null) delete process.env.ANALYSIS_WORKER_URL;
+  else process.env.ANALYSIS_WORKER_URL = prevWorker;
 });
 
 check("ETRI free mode skips without calling network", () => {

@@ -81,19 +81,13 @@ export async function parselmouthAvailable() {
 }
 
 /**
- * Default remote Parselmouth worker when local Python is unavailable.
- * Override with ANALYSIS_WORKER_URL (must be the acoustics worker host).
- * Optional ANALYSIS_WORKER_SECRET header.
- */
-const DEFAULT_ANALYSIS_WORKER_URL = "https://speech-acoustics.apps.grok.bot";
-
-/**
- * Resolve measure endpoint. Rejects coach self-URL mistakes that 404 as
- * `{"error":"not found"}` (e.g. ANALYSIS_WORKER_URL pointed at speech-coach).
+ * Resolve remote measure endpoint from ANALYSIS_WORKER_URL only.
+ * No default third-party host — unset means local engines / deferred only.
+ * Rejects coach self-URL mistakes that 404 as `{"error":"not found"}`.
  * @returns {string|null}
  */
 export function resolveAnalysisWorkerEndpoint() {
-  const raw = process.env.ANALYSIS_WORKER_URL?.trim() || DEFAULT_ANALYSIS_WORKER_URL;
+  const raw = process.env.ANALYSIS_WORKER_URL?.trim() || "";
   if (!raw) return null;
   let base = raw.replace(/\/$/, "");
   try {
@@ -101,12 +95,10 @@ export function resolveAnalysisWorkerEndpoint() {
     const host = u.hostname.toLowerCase();
     // Never call the coach app as the acoustics worker
     if (host.includes("speech-coach") || host === "localhost" || host === "127.0.0.1") {
-      base = DEFAULT_ANALYSIS_WORKER_URL;
-    } else if (!host.includes("speech-acoustics") && !process.env.ANALYSIS_WORKER_URL?.trim()) {
-      base = DEFAULT_ANALYSIS_WORKER_URL;
+      return null;
     }
   } catch {
-    base = DEFAULT_ANALYSIS_WORKER_URL;
+    return null;
   }
   base = base.replace(/\/$/, "");
   if (base.endsWith("/api/acoustics/measure")) return base;
@@ -116,7 +108,8 @@ export function resolveAnalysisWorkerEndpoint() {
 }
 
 /**
- * Optional remote analysis worker (explicit URL or default speech-acoustics).
+ * Optional remote analysis worker — only when ANALYSIS_WORKER_URL is set.
+ * Context omits transcript/script text (acoustic timing hints only).
  * @param {string} wavPath
  * @param {object} ctx
  */
@@ -133,9 +126,6 @@ async function measureViaWorker(wavPath, ctx) {
         speechStart: ctx.speechStart ?? null,
         speechEnd: ctx.speechEnd ?? null,
         vowelHint: ctx.vowelHint ?? null,
-        script: ctx.script || "",
-        transcript: ctx.transcript || "",
-        words: ctx.words || [],
         mode: ctx.mode || "read",
         genderGroup: ctx.genderGroup || null,
       })

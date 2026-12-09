@@ -24,11 +24,9 @@ import {
 } from "./lib/store.js";
 import { providerStatus, providerStatusAsync, transcribe, generateFeedback } from "./lib/providers.js";
 import { trimClips } from "./lib/clips.js";
-import { toMonoWav, ffmpegAvailable, resolveFfmpegBin } from "./lib/audio.js";
-import { measureRecording, parselmouthAvailable } from "./lib/acoustics.js";
+import { toMonoWav } from "./lib/audio.js";
+import { measureRecording } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
-import { resolveAihubBundlePath, resolveFfmpegStaticPath } from "./lib/bundlePaths.js";
-import { ensureParselmouthRuntime, resolveParselmouthBundlePath } from "./lib/parselmouthRuntime.js";
 import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
@@ -56,12 +54,13 @@ import {
   assertSessionSecretAtBoot,
 } from "./lib/session.js";
 import { rateLimit } from "./lib/rateLimit.js";
+import { consumeDailyBudget } from "./lib/abuseBudget.js";
 import { resolveDataDir } from "./lib/dataDir.js";
 import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509u";
+const ASSET_VERSION = "20260509v";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -95,7 +94,7 @@ function sessionOrIpKey(req) {
 
 const sessionStartLimiter = rateLimit({
   windowMs: 60_000,
-  max: () => Number(process.env.RATE_LIMIT_SESSION_START_MAX) || 10,
+  max: () => Number(process.env.RATE_LIMIT_SESSION_START_MAX) || 3,
   message: "session start rate limit exceeded",
   // First visit has no cookie yet — key by client IP.
   keyFn: (req) => req.ip || req.socket?.remoteAddress || "anon",
@@ -103,31 +102,58 @@ const sessionStartLimiter = rateLimit({
 
 const scriptsNextLimiter = rateLimit({
   windowMs: 60_000,
-  max: () => Number(process.env.RATE_LIMIT_SCRIPTS_NEXT_MAX) || 30,
+  max: () => Number(process.env.RATE_LIMIT_SCRIPTS_NEXT_MAX) || 8,
   message: "scripts next rate limit exceeded",
   keyFn: sessionOrIpKey,
 });
 
 const analyzeLimiter = rateLimit({
   windowMs: 60_000,
-  max: () => Number(process.env.RATE_LIMIT_ANALYZE_MAX) || 6,
+  max: () => Number(process.env.RATE_LIMIT_ANALYZE_MAX) || 2,
   message: "analyze rate limit exceeded",
   keyFn: sessionOrIpKey,
 });
 
 const acousticsMeasureLimiter = rateLimit({
   windowMs: 60_000,
-  max: () => Number(process.env.RATE_LIMIT_ACOUSTICS_MEASURE_MAX) || 8,
+  max: () => Number(process.env.RATE_LIMIT_ACOUSTICS_MEASURE_MAX) || 4,
   message: "acoustics measure rate limit exceeded",
   keyFn: (req) => req.ip || req.socket?.remoteAddress || "anon",
 });
 
 const ttsLimiter = rateLimit({
   windowMs: 60_000,
-  max: () => Number(process.env.RATE_LIMIT_TTS_MAX) || 15,
+  max: () => Number(process.env.RATE_LIMIT_TTS_MAX) || 4,
   message: "tts rate limit exceeded",
   keyFn: sessionOrIpKey,
 });
+
+function clientIp(req) {
+  return req.ip || req.socket?.remoteAddress || "anon";
+}
+
+/** Optional shared access code for public demos with bound paid keys. */
+function accessCodeOk(req, res) {
+  const expected = process.env.SPEECH_ACCESS_CODE?.trim();
+  if (!expected) return true;
+  const provided = String(
+    req.body?.accessCode || req.get("x-speech-access-code") || ""
+  ).trim();
+  if (provided !== expected) {
+    res.status(403).json({ error: "access code required" });
+    return false;
+  }
+  return true;
+}
+
+function dailyBudgetOk(req, res, kind) {
+  const hit = consumeDailyBudget(clientIp(req), kind);
+  if (!hit.ok) {
+    res.status(429).json({ error: hit.reason || "daily budget exceeded" });
+    return false;
+  }
+  return true;
+}
 
 /** Test helper — clear in-memory limiter windows */
 export function _resetApiRateLimitsForTests() {
@@ -184,28 +210,10 @@ app.use("/data", (_req, res) => {
 });
 
 app.get("/api/health", async (_req, res) => {
-  const providers = await providerStatusAsync();
-  const aihub = await ensureAihubIndexFromBundle();
   res.json({
     ok: true,
     runtime: "express",
-    providers,
-    keys: providers.keys,
-    ffmpeg: await ffmpegAvailable(),
-    ffmpegBin: resolveFfmpegBin(),
-    ffmpegStaticFound: Boolean(resolveFfmpegStaticPath()),
-    parselmouth: await parselmouthAvailable(),
-    parselmouthRuntime: await ensureParselmouthRuntime(),
-    parselmouthBundleFound: Boolean(resolveParselmouthBundlePath()),
-    formants: providers.formants,
-    aihubIndex: {
-      ready: aihub.ok,
-      via: aihub.via || null,
-      reason: aihub.reason || null,
-      dir: aihub.dir || null,
-      bundleFound: Boolean(resolveAihubBundlePath()),
-    },
-    analysisWorker: true,
+    accessCodeRequired: Boolean(process.env.SPEECH_ACCESS_CODE?.trim()),
     ts: new Date().toISOString(),
   });
 });
@@ -322,6 +330,7 @@ app.get("/api/scripts", requireSession(), async (req, res) => {
  */
 app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (req, res) => {
   try {
+    if (!dailyBudgetOk(req, res, "scripts")) return;
     const body = req.body || {};
     const jobs = resolveJobSelection(body);
     const sit = body.situation === "현장" ? "현장" : "면접";
@@ -354,6 +363,8 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
 
 app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
   try {
+    if (!accessCodeOk(req, res)) return;
+    if (!dailyBudgetOk(req, res, "sessions")) return;
     await ensureAihubIndexFromBundle();
     const body = req.body || {};
     const age = String(body.age || "").trim();
@@ -433,6 +444,7 @@ app.post("/api/session/reset", (req, res) => {
 
 app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, res) => {
   try {
+    if (!dailyBudgetOk(req, res, "scripts")) return;
     const userId = req.sessionUserId;
     const body = req.body || {};
     const jobs = resolveJobSelection(body);
@@ -503,6 +515,7 @@ app.post("/api/axes/ack", requireSession(), async (req, res) => {
  */
 app.post("/api/tts", requireSession(), ttsLimiter, async (req, res) => {
   try {
+    if (!dailyBudgetOk(req, res, "tts")) return;
     const text = String(req.body?.text || "").trim();
     if (!text) return res.status(400).json({ error: "text required" });
     const id = randomUUID().slice(0, 10);
@@ -549,6 +562,7 @@ app.post(
   analyzeLimiter,
   upload.single("audio"),
   async (req, res) => {
+  if (!dailyBudgetOk(req, res, "analyze")) return;
   const uploaded = req.file;
   if (!uploaded) {
     return res.status(400).json({ error: "audio file required (field: audio)" });
