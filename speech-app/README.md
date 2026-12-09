@@ -1,48 +1,80 @@
 # 취업 준비 스피치? 집에서 공짜로!
 
-채팅형 AI 스피치 코치 **정적 HTML 뼈대**입니다.  
-프로필 → 대사 → 인앱 녹음 → 채팅 재생 → 목(mock) 피드백 + 구간 클립 UI까지 확인할 수 있습니다.
+면접·현장 한국어 스피치 코칭 파이프라인.
 
-실제 STT / LLM / ffmpeg 분석은 포함하지 않습니다.
+1. **어떤 상황을 준비하고 싶나요?** → [면접] / [현장]
+2. 면접: **예시 답변 읽기** vs **내 말로 답하기**
+3. 녹음 → mono WAV → STT(단어 타임스탬프) → 로컬 음향 측정 → 코칭 → 다음 대본 → 축 해금/이력
 
-## 열기
-
-로컬에서 **HTTP 서버**로 여는 것을 권장합니다 (`file://`보다 마이크·모듈 동작이 안정적).
+## 실행
 
 ```bash
 cd speech-app
-
-# Node
-npx --yes serve .
-
-# 또는 Python
-python3 -m http.server 8080
+npm install
+npm start
+npm test
 ```
 
-브라우저에서 표시된 주소(예: `http://localhost:3000` 또는 `http://localhost:8080`)로 접속하세요.
+브라우저: [http://127.0.0.1:8787](http://127.0.0.1:8787)
 
-## 마이크(녹음) 참고
+## 환경 변수
 
-- `getUserMedia` / `MediaRecorder`는 **Secure Context**에서만 동작합니다.
-- **HTTPS** 또는 **`http://localhost`** / `http://127.0.0.1` 에서 테스트하세요.
-- 첫 녹음 시 브라우저가 마이크 권한을 묻습니다. 거부하면 **파일 업로드** 폴백을 쓰세요.
-- Chrome 권장. iOS Safari는 코덱·권한 제약이 있을 수 있습니다(골격 단계).
+| 변수 | 필수 | 역할 |
+| --- | --- | --- |
+| `ELEVENLABS_API_KEY` | 아니오 | Scribe STT + TTS. 없으면 mock 전사 / TTS 보류 |
+| `OPENAI_API_KEY` | 아니오 | 대본 생성 + 코칭. 없으면 폴백 대본·측정 기반 코칭 |
+| `ETRI_ACCESS_KEY` | 아니오 | 낭독(scripted) 발음평가만. 없으면 held. 자유답변은 호출 안 함 |
+| `ETRI_API_URL` | 아니오 | 기본 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor` |
+| `PORT` | 아니오 | 기본 `8787` |
 
-## 화면 흐름
+Published app: Cursor secrets로 `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` 바인딩. 이 VM/로컬에 값이 없어도 mock으로 기동됩니다.
 
-1. **온보딩**: 나이, 목표 직군, 상황(면접/발표)
-2. **채팅**: AI가 연습 대사 제시
-3. **하단 바**: 녹음 / 보내기 / 음성 파일 업로드
-4. **보내기 후**: 목 피드백 문장 + 「피드백 구간 클립」 `<audio>` (동일 blob 또는 무음 자리표시)
+### ETRI env 설정
 
-## 파일
+```bash
+# speech-app/.env (gitignored) 또는 프로세스 환경
+export ETRI_ACCESS_KEY="발급받은_액세스_키"   # epretx MyPage
+# 선택: TLS 엔드포인트가 생기면 여기로 교체
+# export ETRI_API_URL="https://..."
+```
 
-| 파일 | 역할 |
+Cursor 게시 앱: Secrets에 `ETRI_ACCESS_KEY` 추가 후 앱에 bind. 값은 채팅에 붙이지 마세요.
+
+로컬 **ffmpeg** 필요(mono WAV·클립). 모음 F1·F2는 Praat 설치 시에만 시도하고, 없으면 UI에 보류 사유를 표시합니다.
+
+## API
+
+| 경로 | 역할 |
 | --- | --- |
-| `index.html` | 온보딩 + 채팅 마크업 |
-| `styles.css` | 모바일 친화 레이아웃·브랜드 분위기 |
-| `app.js` | MediaRecorder 스텁, mock 피드백 |
+| `GET /api/health` | 프로바이더 상태 |
+| `GET /api/vowels` | Yoon & Kang 2014 참조표 |
+| `POST /api/session/start` | 상황·모드·첫 대본·축 |
+| `POST /api/scripts/next` | 다음 대본(큐) |
+| `POST /api/analyze` | 회차 분석 (multipart `audio`) |
+| `GET /api/takes/:userId/:takeId/audio` | 회차 WAV (구간 재생) |
+| `POST /api/tts` | 참고 발화 |
+| `GET /api/history/:userId` | 이력·축 |
 
-## 다음 단계 (미구현)
+## 구조
 
-- 서버 업로드 · STT · 규칙/LLM 피드백 · ffmpeg 구간 trim
+```
+speech-app/
+  server.js
+  app.js / index.html / styles.css
+  lib/
+    elevenlabs.js   # Scribe STT + TTS
+    stt.js          # ElevenLabs → Whisper → mock
+    audio.js        # ffmpeg WAV, RMS, silence
+    acoustics.js    # rate / strength / fluency / formants
+    align.js        # 대본↔전사
+    axes.js         # 5축 해금
+    vowels.js       # 참조표 64값
+    scripts.js      # 면접/현장 폴백
+    scriptQueue.js  # 큐·리필
+    scriptGen.js    # GPT 대본(피드백과 분리)
+    coach.js        # GPT 코칭
+    etri.js         # WiseASR stub/hold
+    store.js        # take-isolated JSON
+    clips.js        # ffmpeg trim
+  test/pipeline.test.js
+```

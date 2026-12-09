@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="채팅형 AI 스피치 코치 — 면접·발표 대사를 연습하고 피드백을 받으세요." />
+    <meta name="description" content="면접·현장 한국어 스피치 코칭 — 녹음, 구간 듣기, 축 해금." />
     <title>취업 준비 스피치? 집에서 공짜로!</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,80 +12,86 @@
       href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=20260509c" />
   </head>
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
 
-    <!-- Onboarding / Profile -->
+    <!-- Onboarding -->
     <section id="onboarding" class="screen screen--onboarding" aria-labelledby="brand-title">
       <header class="hero">
-        <p class="hero__eyebrow">채팅형 AI 스피치 코치</p>
+        <p class="hero__eyebrow">실무 한국어 스피치 코치</p>
         <h1 id="brand-title" class="hero__brand">
           취업 준비 스피치?<br />
           집에서 공짜로!
         </h1>
-        <p class="hero__lead">
-          목표 상황에 맞는 대사를 받고, 녹음하면 피드백과 구간 클립이 채팅으로 돌아옵니다.
-        </p>
+        <p class="hero__lead">어떤 상황을 준비하고 싶나요?</p>
       </header>
 
       <form id="profile-form" class="profile-form" autocomplete="on">
+        <fieldset class="field field--situation">
+          <legend class="field__label">상황</legend>
+          <div class="situation-options" role="radiogroup" aria-label="상황">
+            <label class="chip chip--lg">
+              <input type="radio" name="situation" value="면접" checked />
+              <span>면접</span>
+            </label>
+            <label class="chip chip--lg">
+              <input type="radio" name="situation" value="현장" />
+              <span>현장</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="interview-mode-wrap" class="field field--situation">
+          <span class="field__label">면접 연습 방식</span>
+          <div class="situation-options" role="radiogroup" aria-label="면접 모드">
+            <label class="chip">
+              <input type="radio" name="practiceMode" value="read" checked />
+              <span>예시 답변 읽기</span>
+            </label>
+            <label class="chip">
+              <input type="radio" name="practiceMode" value="free" />
+              <span>내 말로 답하기</span>
+            </label>
+          </div>
+        </div>
+
         <label class="field">
           <span class="field__label">나이</span>
-          <input
-            id="age"
-            name="age"
-            type="number"
-            min="16"
-            max="80"
-            inputmode="numeric"
-            placeholder="예: 24"
-            required
-          />
+          <input id="age" name="age" type="number" min="16" max="80" inputmode="numeric" placeholder="예: 24" required />
         </label>
 
         <label class="field">
           <span class="field__label">목표 직군</span>
-          <input
-            id="job"
-            name="job"
-            type="text"
-            maxlength="40"
-            placeholder="예: 연구직, 서비스직, 기획"
-            required
-          />
+          <input id="job" name="job" type="text" maxlength="40" placeholder="예: 고객응대, 서비스" required />
         </label>
 
-        <fieldset class="field field--situation">
-          <legend class="field__label">연습 상황</legend>
-          <div class="situation-options" role="radiogroup" aria-label="연습 상황">
-            <label class="chip">
-              <input type="radio" name="situation" value="면접" checked />
-              <span>면접</span>
-            </label>
-            <label class="chip">
-              <input type="radio" name="situation" value="발표" />
-              <span>발표</span>
-            </label>
-          </div>
-        </fieldset>
+        <label class="field">
+          <span class="field__label">목표 인상 (선택)</span>
+          <input id="goal" name="goal" type="text" maxlength="80" placeholder="예: 차분하고 신뢰감 있게" />
+        </label>
 
         <button type="submit" class="btn btn--primary btn--block">연습 시작</button>
       </form>
     </section>
 
-    <!-- Chat -->
-    <section id="chat" class="screen screen--chat" hidden aria-label="스피치 연습 채팅">
+    <!-- Practice -->
+    <section id="chat" class="screen screen--chat" hidden aria-label="스피치 연습">
       <header class="chat-header">
         <div class="chat-header__brand-wrap">
           <p class="chat-header__brand">취업 준비 스피치? 집에서 공짜로!</p>
           <p id="profile-summary" class="chat-header__meta"></p>
+          <p id="axes-summary" class="chat-header__axes">0/5축 열림 · 0%</p>
+          <p id="mode-badge" class="chat-header__mode" hidden></p>
         </div>
-        <button type="button" id="btn-reset" class="btn btn--ghost" title="프로필 다시 설정">
-          프로필
-        </button>
+        <button type="button" id="btn-reset" class="btn btn--ghost" title="상황 다시 선택">상황</button>
       </header>
+
+      <div id="radar-panel" class="radar-panel" aria-label="축 진행">
+        <svg id="radar-svg" class="radar-svg" viewBox="0 0 120 120" role="img" aria-label="다섯 축 레이더"></svg>
+        <ul id="axis-list" class="axis-list"></ul>
+      </div>
 
       <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 
@@ -106,13 +112,7 @@
             <input id="file-input" type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" hidden />
           </label>
 
-          <button
-            type="button"
-            id="btn-record"
-            class="btn btn--record"
-            aria-pressed="false"
-            title="녹음 시작/종료"
-          >
+          <button type="button" id="btn-record" class="btn btn--record" aria-pressed="false" title="녹음 시작/종료">
             <span class="btn-record__dot" aria-hidden="true"></span>
             <span id="btn-record-label">녹음</span>
           </button>
@@ -123,6 +123,6 @@
       </footer>
     </section>
 
-    <script src="./app.js" defer></script>
+    <script src="./app.js?v=20260509c" defer></script>
   </body>
 </html>

@@ -1,13 +1,15 @@
 /**
- * Speech coach skeleton — MediaRecorder stub + mock AI feedback.
- * No real STT / LLM / ffmpeg.
+ * Speech coach client — situation → mode → record → take-isolated feedback.
+ * Asset version query on script/css busts caches (spec §6).
  */
 
 (() => {
   const onboarding = document.getElementById("onboarding");
   const chat = document.getElementById("chat");
   const profileForm = document.getElementById("profile-form");
+  const interviewModeWrap = document.getElementById("interview-mode-wrap");
   const profileSummary = document.getElementById("profile-summary");
+  const axesSummary = document.getElementById("axes-summary");
   const messagesEl = document.getElementById("messages");
   const btnRecord = document.getElementById("btn-record");
   const btnRecordLabel = document.getElementById("btn-record-label");
@@ -15,54 +17,53 @@
   const btnReset = document.getElementById("btn-reset");
   const fileInput = document.getElementById("file-input");
   const recStatus = document.getElementById("rec-status");
+  const modeBadge = document.getElementById("mode-badge");
+  const axisList = document.getElementById("axis-list");
+  const radarSvg = document.getElementById("radar-svg");
 
-  /** @type {{ age: string, job: string, situation: string } | null} */
+  const USER_KEY = "speechCoachUserId";
+  const AXIS_ORDER = ["rate", "clarity", "strength", "fluency", "impression"];
+
   let profile = null;
-
-  /** @type {Blob | null} */
+  let userId = localStorage.getItem(USER_KEY) || "";
+  /** @type {object|null} */
+  let currentScript = null;
   let pendingBlob = null;
-
-  /** @type {MediaRecorder | null} */
   let mediaRecorder = null;
-
-  /** @type {MediaStream | null} */
   let mediaStream = null;
-
-  /** @type {BlobPart[]} */
   let chunks = [];
-
   let recording = false;
-  let turn = 0;
-
-  const scripts = {
-    면접: [
-      "안녕하세요. 저는 귀사의 비전과 팀 문화에 깊이 공감하여 지원했습니다. 특히 협업 속에서 문제를 끝까지 풀어내는 태도를 강점으로 생각합니다.",
-      "갈등이 생길 때는 먼저 상대의 목표를 확인한 뒤, 공통 지표를 정해 합의점을 찾습니다. 지난 프로젝트에서도 이 방식으로 일정을 지켜 냈습니다.",
-    ],
-    발표: [
-      "오늘은 우리 팀의 분기 성과와 다음 실험 계획을 짧게 공유하겠습니다. 핵심은 사용자 이탈을 줄인 실험 두 가지입니다.",
-      "실험 A는 온보딩 문구를 단순화했고, 실험 B는 첫 화면 로딩을 줄였습니다. 결과적으로 완주율이 12% 올랐습니다.",
-    ],
-  };
-
-  const mockFeedbacks = [
-    {
-      text: "어미가 살짝 올라가 미성숙·불안정한 인상이 날 수 있어요. 문장 끝을 안정적으로 내리면 신뢰감이 살아납니다. 아래 클립은 어미 구간 예시입니다.",
-      clipLabel: "피드백 구간 클립 · 어미 상승",
-    },
-    {
-      text: "전달력은 좋아요. 다만 단어가 짧게 끊기는 구간이 있습니다. 호흡을 한 박 더 이어 주면 자연스러워집니다.",
-      clipLabel: "피드백 구간 클립 · 끊김 구간",
-    },
-    {
-      text: "종결 톤은 이전보다 안정적입니다. 어두 자음이 뭉개지지 않게 앞쪽에서 또렷이 내보세요. 같은 대사로 한 번 더 연습해 볼까요?",
-      clipLabel: "피드백 구간 클립 · 어두 조음",
-    },
-  ];
+  let sending = false;
+  let draftBubble = null;
+  /** takeId → audio URLs for isolated playback */
+  const takeAudio = new Map();
 
   function setStatus(text, isRecording = false) {
     recStatus.textContent = text;
     recStatus.classList.toggle("is-recording", isRecording);
+  }
+
+  function setModeBadge(providers) {
+    if (!modeBadge) return;
+    if (!providers) {
+      modeBadge.hidden = true;
+      return;
+    }
+    const stt = providers.stt || "?";
+    const label =
+      providers.mode === "live"
+        ? `LIVE · ${stt}+GPT`
+        : providers.mode === "partial"
+          ? `부분 LIVE · ${stt}`
+          : "모의 모드";
+    modeBadge.textContent = label;
+    modeBadge.dataset.mode = providers.mode;
+    modeBadge.hidden = false;
+    modeBadge.title = [
+      providers.hasElevenLabs ? "ELEVENLABS_API_KEY" : "ElevenLabs 없음",
+      providers.hasApiKey ? "OPENAI_API_KEY" : "OpenAI 없음 → 코칭 폴백",
+      `ETRI=${providers.etri || "held"}`,
+    ].join(" · ");
   }
 
   function scrollToBottom() {
@@ -79,14 +80,10 @@
       .replace(/"/g, "&quot;");
   }
 
-  /**
-   * @param {"ai"|"user"} role
-   * @param {string} htmlInner — trusted app-built HTML
-   * @param {string} [label]
-   */
-  function appendMessage(role, htmlInner, label) {
+  function appendMessage(role, htmlInner, label, takeId) {
     const wrap = document.createElement("article");
     wrap.className = `msg msg--${role}`;
+    if (takeId) wrap.dataset.takeId = takeId;
 
     if (label) {
       const lab = document.createElement("p");
@@ -105,79 +102,151 @@
     return wrap;
   }
 
-  function pickMimeType() {
-    const candidates = [
-      "audio/webm;codecs=opus",
-      "audio/webm",
-      "audio/mp4",
-      "audio/ogg;codecs=opus",
-    ];
-    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) {
-      return "";
+  function updateSituationUi() {
+    const sit = profileForm.querySelector('input[name="situation"]:checked')?.value;
+    interviewModeWrap.hidden = sit === "현장";
+  }
+
+  profileForm.querySelectorAll('input[name="situation"]').forEach((el) => {
+    el.addEventListener("change", updateSituationUi);
+  });
+  updateSituationUi();
+
+  function renderAxes(axes) {
+    if (!axes) return;
+    axesSummary.textContent = axes.label || `${axes.unlockedCount || 0}/5축 열림 · ${axes.percent || 0}%`;
+    axisList.innerHTML = "";
+    for (const id of AXIS_ORDER) {
+      const a = axes.axes?.[id];
+      if (!a) continue;
+      const li = document.createElement("li");
+      li.className = "axis-item" + (a.unlocked ? " is-open" : "");
+      li.innerHTML = `<button type="button" class="axis-item__btn" data-axis="${id}">
+        <span class="axis-item__name">${escapeHtml(a.label)}</span>
+        <span class="axis-item__state">${a.unlocked ? "열림" : "잠김"}</span>
+        ${a.badge ? `<span class="axis-item__badge">${escapeHtml(a.badge)}</span>` : ""}
+      </button>`;
+      axisList.appendChild(li);
     }
-    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || "";
-  }
-
-  function createSilentWavBlob(durationSec = 0.4) {
-    const sampleRate = 8000;
-    const numSamples = Math.floor(sampleRate * durationSec);
-    const buffer = new ArrayBuffer(44 + numSamples * 2);
-    const view = new DataView(buffer);
-    const writeStr = (offset, str) => {
-      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
-    };
-    writeStr(0, "RIFF");
-    view.setUint32(4, 36 + numSamples * 2, true);
-    writeStr(8, "WAVE");
-    writeStr(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, "data");
-    view.setUint32(40, numSamples * 2, true);
-    return new Blob([buffer], { type: "audio/wav" });
-  }
-
-  function setPendingBlob(blob, sourceLabel) {
-    if (pendingBlob) {
-      /* previous object URLs live on DOM audio elements — leave them */
+    drawRadar(axes);
+    if (axes.newlyUnlocked?.length) {
+      appendMessage(
+        "ai",
+        `<p>새 축이 열렸습니다: ${axes.newlyUnlocked
+          .map((id) => escapeHtml(axes.axes[id]?.label || id))
+          .join(", ")}</p>`,
+        "프로필 · 축 해금"
+      );
+      fetch("/api/axes/ack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      }).catch(() => {});
     }
-    pendingBlob = blob;
-    btnSend.disabled = !blob;
-    setStatus(blob ? `${sourceLabel} 준비됨 · 보내기를 누르세요` : "");
   }
 
-  function clearPending() {
-    pendingBlob = null;
-    btnSend.disabled = true;
+  function drawRadar(axes) {
+    if (!radarSvg) return;
+    const cx = 60;
+    const cy = 60;
+    const r = 42;
+    const n = AXIS_ORDER.length;
+    const pts = AXIS_ORDER.map((id, i) => {
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      const unlocked = axes.axes?.[id]?.unlocked;
+      const rr = unlocked ? r : r * 0.25;
+      return [cx + rr * Math.cos(ang), cy + rr * Math.sin(ang)];
+    });
+    const grid = AXIS_ORDER.map((_, i) => {
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return `M ${cx} ${cy} L ${cx + r * Math.cos(ang)} ${cy + r * Math.sin(ang)}`;
+    }).join(" ");
+    const poly = pts.map((p) => p.join(",")).join(" ");
+    radarSvg.innerHTML = `
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(180,220,200,0.2)" />
+      <circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="none" stroke="rgba(180,220,200,0.12)" />
+      <path d="${grid}" stroke="rgba(180,220,200,0.15)" fill="none" />
+      <polygon points="${poly}" fill="rgba(232,197,71,0.25)" stroke="#e8c547" stroke-width="1.5" />
+    `;
   }
 
-  function startChat() {
+  function scriptPromptHtml(script, prompt) {
+    const p = prompt || {};
+    const speaking = p.speaking || script?.answer || "";
+    const hypo = script?.hypothetical
+      ? `<p class="msg__note">가정형/예시 답변입니다. 없는 경력을 사실처럼 말하지 마세요.</p>`
+      : "";
+    const refBtn = speaking
+      ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="tts" data-text="${escapeHtml(
+          speaking
+        )}">참고 발화 듣기</button>`
+      : `<span class="msg__note">참고 발화 준비 중</span>`;
+    return `
+      <p><strong>${escapeHtml(p.title || "")}</strong></p>
+      <p>${escapeHtml(p.body || script?.question || "")}</p>
+      ${
+        speaking
+          ? `<p class="msg__script">읽을 내용 「${escapeHtml(speaking)}」</p>`
+          : `<p class="msg__note">자기 말로 답해 주세요. 예시 대본 일치율은 적용하지 않습니다.</p>`
+      }
+      <p class="msg__actions">${refBtn}
+        <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">다음 대본</button>
+      </p>
+      ${hypo}`;
+  }
+
+  async function startChat() {
     onboarding.hidden = true;
     chat.hidden = false;
     messagesEl.innerHTML = "";
-    turn = 0;
     clearPending();
-    setStatus("");
+    setStatus("세션 준비 중…");
 
-    profileSummary.textContent = `${profile.age}세 · ${profile.job} · ${profile.situation}`;
+    const modeLabel =
+      profile.situation === "현장"
+        ? "현장"
+        : profile.practiceMode === "free"
+          ? "면접·내 말로"
+          : "면접·예시 읽기";
+    profileSummary.textContent = `${profile.age}세 · ${profile.job} · ${modeLabel}`;
 
-    const list = scripts[profile.situation] || scripts["면접"];
-    const script = list[0];
+    try {
+      const res = await fetch("/api/session/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: userId || undefined,
+          age: profile.age,
+          job: profile.job,
+          situation: profile.situation,
+          practiceMode: profile.practiceMode,
+          goal: profile.goal,
+        }),
+      });
+      if (!res.ok) throw new Error(`session ${res.status}`);
+      const data = await res.json();
+      userId = data.userId;
+      localStorage.setItem(USER_KEY, userId);
+      currentScript = data.script;
+      setModeBadge(data.providers);
+      renderAxes(data.axes);
 
-    appendMessage(
-      "ai",
-      `<p>반가워요. <strong>${escapeHtml(profile.job)}</strong> ${escapeHtml(
-        profile.situation
-      )} 연습부터 시작할게요.</p>
-       <p class="msg__script">「${escapeHtml(script)}」</p>
-       <p style="margin:0.65rem 0 0;color:var(--text-muted);font-size:0.85rem;">아래 녹음 버튼으로 읽어 주세요. 파일 업로드도 가능합니다.</p>`,
-      "AI 코치 · 연습 대사"
-    );
+      appendMessage(
+        "ai",
+        scriptPromptHtml(data.script, data.prompt),
+        "AI 코치 · 연습",
+        null
+      );
+      setStatus("");
+    } catch (err) {
+      console.warn(err);
+      setStatus("서버에 연결할 수 없습니다. npm start 후 다시 시도하세요.");
+      appendMessage(
+        "ai",
+        `<p>백엔드에 연결하지 못했습니다. <code>cd speech-app && npm start</code> 후 새로고침해 주세요.</p>`,
+        "시스템"
+      );
+    }
   }
 
   function resetToOnboarding() {
@@ -188,12 +257,33 @@
     setStatus("");
   }
 
+  function pickMimeType() {
+    const candidates = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus",
+    ];
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+    return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+  }
+
+  function setPendingBlob(blob, sourceLabel) {
+    pendingBlob = blob;
+    btnSend.disabled = !blob || sending;
+    setStatus(blob ? `${sourceLabel} 준비됨 · 보내기를 누르세요` : "");
+  }
+
+  function clearPending() {
+    pendingBlob = null;
+    btnSend.disabled = true;
+  }
+
   async function startRecording() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setStatus("이 브라우저는 녹음을 지원하지 않습니다. 파일 업로드를 이용해 주세요.");
       return;
     }
-
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
@@ -201,7 +291,6 @@
       setStatus("마이크 권한이 필요합니다. 허용하거나 파일 업로드를 사용하세요.");
       return;
     }
-
     chunks = [];
     const mime = pickMimeType();
     try {
@@ -210,15 +299,13 @@
         : new MediaRecorder(mediaStream);
     } catch (err) {
       console.warn(err);
-      setStatus("MediaRecorder를 시작할 수 없습니다. 파일 업로드를 이용해 주세요.");
+      setStatus("MediaRecorder를 시작할 수 없습니다.");
       stopStream();
       return;
     }
-
     mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunks.push(e.data);
     };
-
     mediaRecorder.onstop = () => {
       const type = mediaRecorder?.mimeType || mime || "audio/webm";
       const blob = new Blob(chunks, { type });
@@ -227,11 +314,8 @@
       if (blob.size > 0) {
         setPendingBlob(blob, "녹음");
         previewUserRecording(blob, false);
-      } else {
-        setStatus("녹음 데이터가 비어 있습니다. 다시 시도해 주세요.");
-      }
+      } else setStatus("녹음 데이터가 비어 있습니다.");
     };
-
     mediaRecorder.start();
     recording = true;
     btnRecord.setAttribute("aria-pressed", "true");
@@ -253,7 +337,6 @@
       btnRecordLabel.textContent = "녹음";
       return;
     }
-
     if (discard) {
       mediaRecorder.ondataavailable = null;
       mediaRecorder.onstop = () => stopStream();
@@ -265,14 +348,10 @@
     } else if (mediaRecorder.state !== "inactive") {
       mediaRecorder.stop();
     }
-
     recording = false;
     btnRecord.setAttribute("aria-pressed", "false");
     btnRecordLabel.textContent = "녹음";
   }
-
-  /** Show a local user bubble for the pending take (replaced conceptually on send). */
-  let draftBubble = null;
 
   function previewUserRecording(blob, fromFile) {
     if (draftBubble) draftBubble.remove();
@@ -285,14 +364,146 @@
     );
   }
 
-  function sendPending() {
-    if (!pendingBlob || !profile) return;
+  function renderFeedbackCard(data) {
+    const takeId = data.takeId;
+    if (data.audio?.fullUrl) takeAudio.set(takeId, data.audio.fullUrl);
+
+    const obs = data.observations || {};
+    const measureBits = [];
+    if (obs.rate?.status === "valid") {
+      measureBits.push(
+        `속도 ${obs.rate.syllablesPerSec} 음절/초 <button type="button" class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(
+          takeId
+        )}">전체 녹음 듣기</button>`
+      );
+    } else if (obs.rate?.reason) {
+      measureBits.push(`속도 보류: ${escapeHtml(obs.rate.reason)}`);
+    }
+    if (obs.strength?.status === "valid") {
+      for (const w of obs.strength.words || []) {
+        if (w.status !== "valid") continue;
+        measureBits.push(
+          `「${escapeHtml(w.surface)}」 ${w.relativeDb} dB <button type="button" class="btn btn--ghost btn--tiny" data-action="play-span" data-take="${escapeHtml(
+            takeId
+          )}" data-start="${w.start}" data-end="${w.end}">이 구간 듣기</button>`
+        );
+      }
+    } else if (obs.strength?.reason) {
+      measureBits.push(`강약 보류: ${escapeHtml(obs.strength.reason)}`);
+    }
+    if (obs.fluency?.status === "valid") {
+      measureBits.push(
+        `쉼 ${obs.fluency.pauseCount}회 · 비율 ${obs.fluency.pauseRatio}`
+      );
+      for (const p of (obs.fluency.internalPauses || []).slice(0, 2)) {
+        measureBits.push(
+          `녹음 중 ${p.duration}초 쉼 <button type="button" class="btn btn--ghost btn--tiny" data-action="play-span" data-take="${escapeHtml(
+            takeId
+          )}" data-start="${p.start}" data-end="${p.end}">이 구간 듣기</button>`
+        );
+      }
+    }
+    if (obs.formants?.status === "deferred" || obs.formants?.status === "held") {
+      measureBits.push(`모음: ${escapeHtml(obs.formants.reason || "보류")}`);
+    }
+
+    const clipsHtml = (data.clips || [])
+      .map(
+        (c) =>
+          `<p class="msg__clip-note">${escapeHtml(c.label)}${
+            c.reason ? ` · ${escapeHtml(c.reason)}` : ""
+          }</p>
+           <audio controls preload="metadata" data-take="${escapeHtml(
+             takeId
+           )}" src="${escapeHtml(c.url)}"></audio>`
+      )
+      .join("");
+
+    const align = data.alignment;
+    let alignHtml = "";
+    if (align?.mode === "free") {
+      alignHtml = `<p class="msg__note">${escapeHtml(align.note || "자유답변 — 누락 판정 없음")}</p>`;
+    } else if (align && align.matchRate != null) {
+      alignHtml = `<p class="msg__note">일치율 ${(align.matchRate * 100).toFixed(0)}%
+        ${
+          align.misses?.length
+            ? ` · 누락: ${align.misses.map((m) => escapeHtml(m.surface)).join(", ")}`
+            : ""
+        }</p>`;
+    }
+
+    const etriNote =
+      data.etri?.status === "held" || data.etri?.status === "skipped"
+        ? `<p class="msg__note">ETRI: ${escapeHtml(data.etri.reason || "")}</p>`
+        : data.etri?.status === "valid"
+          ? `<p class="msg__note">ETRI 원척도: ${escapeHtml(String(data.etri.rawScore))}</p>`
+          : "";
+
+    const scriptLine = data.scriptText
+      ? `방금 읽은 대본 「${escapeHtml(data.scriptText)}」`
+      : `방금 답한 질문 「${escapeHtml(data.question || "")}」`;
+
+    return `
+      <p class="msg__take">회차 ${escapeHtml(takeId)}</p>
+      <p class="msg__note">${scriptLine}</p>
+      <p>${escapeHtml(data.feedbackText)}</p>
+      ${alignHtml}
+      <ul class="measure-list">${measureBits
+        .map((b) => `<li>${b}</li>`)
+        .join("")}</ul>
+      ${etriNote}
+      ${
+        data.transcript
+          ? `<p class="msg__note">전사: ${escapeHtml(data.transcript)}</p>`
+          : ""
+      }
+      ${clipsHtml || `<p class="msg__clip-note">구간 클립 없음</p>`}
+      ${
+        data.nextPrompt
+          ? `<hr class="msg__rule" /><div class="msg__next">${scriptPromptHtml(
+              data.nextScript,
+              data.nextPrompt
+            )}</div>`
+          : ""
+      }
+      <p class="msg__note">${escapeHtml(
+        data.mode === "live"
+          ? "LIVE STT+코칭"
+          : data.mode === "partial"
+            ? "부분 LIVE"
+            : "모의/폴백 모드"
+      )}</p>
+    `;
+  }
+
+  async function playTakeSpan(takeId, start, end) {
+    const url = takeAudio.get(takeId) || `/api/takes/${userId}/${takeId}/audio`;
+    const audio = new Audio(url);
+    audio.currentTime = Math.max(0, Number(start) || 0);
+    const stopAt = Number(end);
+    await audio.play().catch(() => setStatus("재생 실패 — 파일을 확인하세요."));
+    if (Number.isFinite(stopAt)) {
+      const onTime = () => {
+        if (audio.currentTime >= stopAt) {
+          audio.pause();
+          audio.removeEventListener("timeupdate", onTime);
+        }
+      };
+      audio.addEventListener("timeupdate", onTime);
+    }
+  }
+
+  async function sendPending() {
+    if (!pendingBlob || !profile || !userId || sending) return;
     if (recording) stopRecording(false);
 
     const blob = pendingBlob;
-    const url = URL.createObjectURL(blob);
+    const localUrl = URL.createObjectURL(blob);
+    const frozenScript = currentScript;
     clearPending();
-    setStatus("피드백 준비 중…");
+    sending = true;
+    btnSend.disabled = true;
+    setStatus("분석 중… WAV → STT → 측정 → 코칭");
 
     if (draftBubble) {
       draftBubble.remove();
@@ -301,62 +512,168 @@
 
     appendMessage(
       "user",
-      `<p>음성 메시지</p><audio controls preload="metadata" src="${url}"></audio>`,
+      `<p>음성 메시지</p><audio controls preload="metadata" src="${localUrl}"></audio>`,
       "나"
     );
 
-    const fb = mockFeedbacks[turn % mockFeedbacks.length];
-    turn += 1;
+    const pendingAi = appendMessage(
+      "ai",
+      `<p class="msg__pending">듣고 분석하는 중이에요…</p>`,
+      "AI 코치"
+    );
 
-    const clipBlob = blob.size > 0 ? blob : createSilentWavBlob();
-    const clipUrl = URL.createObjectURL(clipBlob);
+    try {
+      const form = new FormData();
+      const ext = blob.type.includes("mp4")
+        ? "m4a"
+        : blob.type.includes("mpeg")
+          ? "mp3"
+          : blob.type.includes("wav")
+            ? "wav"
+            : "webm";
+      form.append("audio", blob, `take.${ext}`);
+      form.append("userId", userId);
+      form.append("script", frozenScript?.answer || frozenScript?.scriptText || "");
+      form.append("scriptText", frozenScript?.answer || "");
+      form.append("scriptId", frozenScript?.id || "");
+      form.append("question", frozenScript?.question || "");
+      form.append("age", profile.age);
+      form.append("job", profile.job);
+      form.append("goal", profile.goal || "");
+      form.append("situation", profile.situation);
+      form.append("practiceMode", profile.practiceMode);
+      if (frozenScript?.strengthTargets) {
+        form.append("strengthTargets", JSON.stringify(frozenScript.strengthTargets));
+      }
 
-    window.setTimeout(() => {
-      const nextScript =
-        (scripts[profile.situation] || scripts["면접"])[turn % 2] ||
-        (scripts[profile.situation] || scripts["면접"])[0];
+      const res = await fetch("/api/analyze", { method: "POST", body: form });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `analyze ${res.status}`);
+      }
+      const data = await res.json();
+      setModeBadge(data.providers);
+      renderAxes(data.axes);
+      if (data.nextScript) currentScript = data.nextScript;
 
-      appendMessage(
-        "ai",
-        `<p>${escapeHtml(fb.text)}</p>
-         <p class="msg__clip-note">${escapeHtml(fb.clipLabel)}</p>
-         <audio controls preload="metadata" src="${clipUrl}"></audio>
-         <p class="msg__script">다음 대사 「${escapeHtml(nextScript)}」</p>
-         <p style="margin:0.55rem 0 0;color:var(--text-muted);font-size:0.85rem;">(모의 피드백 — 실제 STT/분석은 아직 연결되지 않았습니다)</p>`,
-        "AI 코치 · 피드백"
-      );
-      setStatus("피드백이 도착했습니다. 다시 녹음해 보세요.");
-    }, 700);
+      pendingAi.dataset.takeId = data.takeId;
+      pendingAi.querySelector(".msg__body").innerHTML = renderFeedbackCard(data);
+      pendingAi.querySelector(".msg__label").textContent = `AI 코치 · 회차 ${data.takeId}`;
+      setStatus("피드백 도착 · 이 회차 오디오는 이 카드에 고정됩니다.");
+    } catch (err) {
+      console.warn(err);
+      pendingAi.querySelector(".msg__body").innerHTML = `
+        <p>분석에 실패했습니다. 잠시 후 다시 시도해 주세요.</p>
+        <p class="msg__note">${escapeHtml(String(err.message || err))}</p>`;
+      setStatus("분석 실패");
+    } finally {
+      sending = false;
+      btnSend.disabled = !pendingBlob;
+      scrollToBottom();
+    }
   }
 
-  /* —— Events —— */
+  async function fetchNextScript() {
+    if (!userId || !profile) return;
+    try {
+      const res = await fetch("/api/scripts/next", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          situation: profile.situation,
+          practiceMode: profile.practiceMode,
+          job: profile.job,
+          goal: profile.goal,
+        }),
+      });
+      if (!res.ok) throw new Error("next failed");
+      const data = await res.json();
+      currentScript = data.script;
+      appendMessage("ai", scriptPromptHtml(data.script, data.prompt), "AI 코치 · 다음 대본");
+    } catch (err) {
+      setStatus("다음 대본을 가져오지 못했습니다.");
+    }
+  }
+
+  async function playTts(text) {
+    setStatus("참고 발화 요청 중…");
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        setStatus(data.message || data.reason || "참고 발화 준비 중");
+        return;
+      }
+      const audio = new Audio(data.url);
+      await audio.play();
+      setStatus("참고 발화 재생");
+    } catch {
+      setStatus("참고 발화 준비 중");
+    }
+  }
+
+  messagesEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const action = btn.getAttribute("data-action");
+    if (action === "next-script") fetchNextScript();
+    if (action === "tts") playTts(btn.getAttribute("data-text") || "");
+    if (action === "play-full") {
+      const takeId = btn.getAttribute("data-take");
+      playTakeSpan(takeId, 0, Infinity);
+    }
+    if (action === "play-span") {
+      playTakeSpan(
+        btn.getAttribute("data-take"),
+        btn.getAttribute("data-start"),
+        btn.getAttribute("data-end")
+      );
+    }
+  });
+
+  axisList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-axis]");
+    if (!btn) return;
+    const id = btn.getAttribute("data-axis");
+    const hints = {
+      rate: "음절 수와 발화 시간이 확인된 녹음 1건이 필요합니다.",
+      clarity: "서로 다른 모음 2종 × 유효 녹음 2건. Praat 설치 시 F1·F2 측정.",
+      strength: "같은 녹음에서 유효 어절 2개(예: 예약/변경 과제).",
+      fluency: "두 구절 발화 + 쉼 분석 유효 1건.",
+      impression: "목표·참고음·대본이 맞는 비교 1건 — 참고 발화 준비 중일 수 있음.",
+    };
+    appendMessage("ai", `<p>${escapeHtml(hints[id] || "")}</p>`, "축 안내");
+  });
+
   profileForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    const age = /** @type {HTMLInputElement} */ (document.getElementById("age")).value.trim();
-    const job = /** @type {HTMLInputElement} */ (document.getElementById("job")).value.trim();
-    const situationEl = /** @type {HTMLInputElement | null} */ (
-      profileForm.querySelector('input[name="situation"]:checked')
-    );
-    const situation = situationEl ? situationEl.value : "면접";
-
+    const age = document.getElementById("age").value.trim();
+    const job = document.getElementById("job").value.trim();
+    const goal = document.getElementById("goal").value.trim();
+    const situation =
+      profileForm.querySelector('input[name="situation"]:checked')?.value || "면접";
+    let practiceMode = "read";
+    if (situation === "현장") practiceMode = "field";
+    else {
+      practiceMode =
+        profileForm.querySelector('input[name="practiceMode"]:checked')?.value || "read";
+    }
     if (!age || !job) return;
-
-    profile = { age, job, situation };
+    profile = { age, job, situation, practiceMode, goal };
     startChat();
   });
 
   btnReset.addEventListener("click", resetToOnboarding);
-
   btnRecord.addEventListener("click", () => {
-    if (recording) {
-      stopRecording(false);
-    } else {
-      startRecording();
-    }
+    if (recording) stopRecording(false);
+    else startRecording();
   });
-
   btnSend.addEventListener("click", sendPending);
-
   fileInput.addEventListener("change", () => {
     const file = fileInput.files && fileInput.files[0];
     fileInput.value = "";
@@ -365,8 +682,10 @@
     setPendingBlob(file, "파일");
     previewUserRecording(file, true);
   });
+  window.addEventListener("beforeunload", () => stopRecording(true));
 
-  window.addEventListener("beforeunload", () => {
-    stopRecording(true);
-  });
+  fetch("/api/health")
+    .then((r) => r.json())
+    .then((d) => setModeBadge(d.providers))
+    .catch(() => {});
 })();
