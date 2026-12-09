@@ -9,6 +9,7 @@ import {
   resolveAihubBundlePath,
   resolveFfmpegStaticPath,
 } from "../../../lib/bundlePaths.js";
+import { resolveParselmouthBundlePath } from "../../../lib/parselmouthRuntime.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export const preferredRegion = "iad1";
 // binary next to this lambda (dynamic import of server.js alone does not).
 void resolveAihubBundlePath;
 void resolveFfmpegStaticPath;
+void resolveParselmouthBundlePath;
 void ensureAihubIndexFromBundle;
 
 let secretChecked = false;

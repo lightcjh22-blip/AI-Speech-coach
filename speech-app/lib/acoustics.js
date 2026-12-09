@@ -19,11 +19,14 @@ import {
 import { countSyllables, findWordSpan, tokenizeWords } from "./align.js";
 import { vowelDelta } from "./vowels.js";
 import { measureLocalPitch, measureLocalIntensity } from "./localDsp.js";
+import { ensureParselmouthRuntime } from "./parselmouthRuntime.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let praatCached = null;
 let parselmouthCached = null;
+/** @type {string|null} */
+let parselmouthPython = null;
 
 async function praatAvailable() {
   if (praatCached != null) return praatCached;
@@ -36,30 +39,45 @@ async function praatAvailable() {
 }
 
 /**
- * Probe Parselmouth by running the measure script with --help-style empty path check.
- * Cached per process.
+ * True when a Python that can `import parselmouth` is available
+ * (system, PYTHON_BIN, or extracted bundled runtime).
  */
 export async function parselmouthAvailable() {
   if (parselmouthCached != null) return parselmouthCached;
   const script = path.join(speechAppRoot(), "scripts", "parselmouth_measure.py");
-  parselmouthCached = await new Promise((resolve) => {
-    const proc = spawn("python3", ["-c", "import parselmouth; print('ok')"], {
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    let out = "";
-    proc.stdout.on("data", (d) => {
-      out += d.toString();
-    });
-    proc.on("error", () => resolve(false));
-    proc.on("close", (code) => resolve(code === 0 && out.includes("ok")));
-  });
-  // Keep script path reachable for measure calls
   try {
     await fs.access(script);
   } catch {
     parselmouthCached = false;
+    return false;
   }
-  return parselmouthCached;
+
+  const runtime = await ensureParselmouthRuntime();
+  const bins = [];
+  if (runtime.ok && runtime.python) bins.push(runtime.python);
+  bins.push("python3");
+
+  for (const bin of bins) {
+    const ok = await new Promise((resolve) => {
+      const proc = spawn(bin, ["-c", "import parselmouth; print('ok')"], {
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      let out = "";
+      proc.stdout.on("data", (d) => {
+        out += d.toString();
+      });
+      proc.on("error", () => resolve(false));
+      proc.on("close", (code) => resolve(code === 0 && out.includes("ok")));
+    });
+    if (ok) {
+      parselmouthPython = bin;
+      parselmouthCached = true;
+      return true;
+    }
+  }
+  parselmouthCached = false;
+  parselmouthPython = null;
+  return false;
 }
 
 /**
@@ -75,10 +93,19 @@ async function measureViaWorker(wavPath, ctx) {
     const form = new FormData();
     form.append("audio", new Blob([buf], { type: "audio/wav" }), "take.wav");
     form.append("context", JSON.stringify(ctx || {}));
-    const res = await fetch(url.replace(/\/$/, "") + "/measure", {
+    const base = url.replace(/\/$/, "");
+    const endpoint = base.endsWith("/api/acoustics/measure")
+      ? base
+      : `${base}/api/acoustics/measure`;
+    const headers = {};
+    if (process.env.ANALYSIS_WORKER_SECRET?.trim()) {
+      headers["x-analysis-secret"] = process.env.ANALYSIS_WORKER_SECRET.trim();
+    }
+    const res = await fetch(endpoint, {
       method: "POST",
       body: form,
-      signal: AbortSignal.timeout(60_000),
+      headers,
+      signal: AbortSignal.timeout(90_000),
     });
     if (!res.ok) {
       return {
@@ -96,13 +123,16 @@ async function measureViaWorker(wavPath, ctx) {
 
 async function measureViaParselmouth(wavPath, ctx) {
   const script = path.join(speechAppRoot(), "scripts", "parselmouth_measure.py");
+  if (!(await parselmouthAvailable()) || !parselmouthPython) {
+    return { ok: false, reason: "Parselmouth runtime 없음", engine: "parselmouth" };
+  }
   const payload = JSON.stringify({
     speechStart: ctx.speechStart ?? null,
     speechEnd: ctx.speechEnd ?? null,
     vowelHint: ctx.vowelHint ?? null,
   });
   return new Promise((resolve) => {
-    const proc = spawn("python3", [script, wavPath], {
+    const proc = spawn(parselmouthPython, [script, wavPath], {
       stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "";

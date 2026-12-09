@@ -1,4 +1,5 @@
 node_modules/
+vendor/
 # Runtime data incl. AI Hub 71592 label index (never commit corpus)
 data/
 .next/
