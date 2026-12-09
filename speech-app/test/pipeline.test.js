@@ -263,7 +263,8 @@ check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
   assert.equal(typeof s.keys.etri, "boolean");
   assert.equal(typeof s.keys.session, "boolean");
   assert.equal("etriUrl" in s, false);
-  assert.equal(s.formants, "praat_or_parselmouth_required");
+  assert.equal(s.formants, "worker_configured");
+  assert.equal(s.analysisWorker, true);
 });
 
 check("ETRI free mode skips without calling network", () => {

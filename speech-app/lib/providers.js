@@ -12,6 +12,11 @@ function envFlag(name) {
   return Boolean(process.env[name]?.trim());
 }
 
+/** True when remote Parselmouth worker is configured (env or default slug). */
+export function analysisWorkerConfigured() {
+  return true; // DEFAULT_ANALYSIS_WORKER_URL in acoustics.js always available
+}
+
 /**
  * Public health / session status — boolean key flags only (no URLs, no secret values).
  * @returns {object}
@@ -29,6 +34,7 @@ export function providerStatus() {
   let mode = "fallback";
   if (liveStt && liveLlm) mode = "live";
   else if (liveStt || liveLlm) mode = "partial";
+  const analysisWorker = analysisWorkerConfigured();
   return {
     stt,
     llm: liveLlm ? "openai" : "mock",
@@ -43,10 +49,10 @@ export function providerStatus() {
     hasElevenLabs: keys.elevenlabs,
     hasEtri: keys.etri,
     // Honest: deferred only when engines absent — callers must not treat as done
-    formants: process.env.ANALYSIS_WORKER_URL?.trim()
+    formants: analysisWorker
       ? "worker_configured"
       : "praat_or_parselmouth_required",
-    analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
+    analysisWorker,
   };
 }
 
@@ -57,10 +63,10 @@ export async function providerStatusAsync() {
   return {
     ...base,
     parselmouth: pm,
-    formants: base.analysisWorker
-      ? "worker_configured"
-      : pm
-        ? "parselmouth_ready"
+    formants: pm
+      ? "parselmouth_ready"
+      : base.analysisWorker
+        ? "worker_configured"
         : "praat_or_parselmouth_required",
   };
 }

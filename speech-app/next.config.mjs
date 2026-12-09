@@ -1,7 +1,6 @@
 /** @type {import('next').NextConfig} */
 const TRACE_ASSETS = [
   "./bundled/aihub-interview.tgz",
-  "./bundled/parselmouth-runtime.tgz",
   "./node_modules/ffmpeg-static/**/*",
   "./scripts/parselmouth_measure.py",
 ];

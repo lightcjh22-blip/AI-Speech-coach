@@ -41,7 +41,7 @@ export async function GET() {
         reason: aihub.reason || null,
         bundleFound: Boolean(bundlePath),
       },
-      analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
+      analysisWorker: true,
       ts: new Date().toISOString(),
     });
   } catch (err) {

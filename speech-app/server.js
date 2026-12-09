@@ -197,7 +197,7 @@ app.get("/api/health", async (_req, res) => {
       dir: aihub.dir || null,
       bundleFound: Boolean(resolveAihubBundlePath()),
     },
-    analysisWorker: Boolean(process.env.ANALYSIS_WORKER_URL?.trim()),
+    analysisWorker: true,
     ts: new Date().toISOString(),
   });
 });

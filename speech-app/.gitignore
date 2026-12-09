@@ -9,3 +9,4 @@ out/
 !.env.example
 *.log
 .DS_Store
+bundled/parselmouth-runtime.tgz
