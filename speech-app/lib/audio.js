@@ -6,7 +6,26 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+
+/**
+ * Prefer system ffmpeg; fall back to ffmpeg-static binary (publish hosts).
+ * @returns {string|null}
+ */
+export function resolveFfmpegBin() {
+  if (process.env.FFMPEG_PATH?.trim()) return process.env.FFMPEG_PATH.trim();
+  try {
+    const staticBin = require("ffmpeg-static");
+    if (staticBin && typeof staticBin === "string") return staticBin;
+  } catch {
+    /* optional dependency path */
+  }
+  return "ffmpeg";
+}
 
 /**
  * @param {string} cmd
@@ -26,7 +45,8 @@ function run(cmd, args) {
 }
 
 export async function ffmpegAvailable() {
-  const r = await run("ffmpeg", ["-version"]);
+  const bin = resolveFfmpegBin();
+  const r = await run(bin, ["-version"]);
   return r.ok;
 }
 
@@ -86,7 +106,8 @@ export async function toMonoWav(inputPath, outDir) {
 
   await fs.mkdir(outDir, { recursive: true });
   const wavPath = path.join(outDir, `take_${randomUUID().slice(0, 10)}.wav`);
-  const result = await run("ffmpeg", [
+  const bin = resolveFfmpegBin();
+  const result = await run(bin, [
     "-y",
     "-i",
     inputPath,
@@ -101,9 +122,18 @@ export async function toMonoWav(inputPath, outDir) {
   if (!result.ok) {
     console.warn("[audio] toMonoWav failed", result.stderr.slice(-400));
     await fs.unlink(wavPath).catch(() => {});
-    return { ok: false, wavPath: null, stderr: result.stderr };
+    return { ok: false, wavPath: null, stderr: result.stderr, via: "ffmpeg_failed" };
   }
-  return { ok: true, wavPath, via: "ffmpeg" };
+  return {
+    ok: true,
+    wavPath,
+    via: bin === "ffmpeg" ? "ffmpeg" : "ffmpeg_static",
+  };
+}
+
+/** Path helper for callers that need the package root. */
+export function speechAppRoot() {
+  return path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 }
 
 /**

@@ -1,22 +1,28 @@
 /**
  * Local acoustic measures for a take (ports measure_recording concepts).
- * Formants via optional Praat CLI; otherwise deferred with honest status.
+ * Pitch / intensity / formants via Praat CLI or Parselmouth (Python).
+ * `deferred` is only returned when neither engine is available — never treated as done.
  */
 
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   readPcmWav,
   detectSilences,
   rmsSlice,
   relativeDb,
   voicedRms,
+  speechAppRoot,
 } from "./audio.js";
 import { countSyllables, findWordSpan, tokenizeWords } from "./align.js";
 import { vowelDelta } from "./vowels.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 let praatCached = null;
+let parselmouthCached = null;
 
 async function praatAvailable() {
   if (praatCached != null) return praatCached;
@@ -26,6 +32,114 @@ async function praatAvailable() {
     proc.on("close", (code) => resolve(code === 0));
   });
   return praatCached;
+}
+
+/**
+ * Probe Parselmouth by running the measure script with --help-style empty path check.
+ * Cached per process.
+ */
+export async function parselmouthAvailable() {
+  if (parselmouthCached != null) return parselmouthCached;
+  const script = path.join(speechAppRoot(), "scripts", "parselmouth_measure.py");
+  parselmouthCached = await new Promise((resolve) => {
+    const proc = spawn("python3", ["-c", "import parselmouth; print('ok')"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    let out = "";
+    proc.stdout.on("data", (d) => {
+      out += d.toString();
+    });
+    proc.on("error", () => resolve(false));
+    proc.on("close", (code) => resolve(code === 0 && out.includes("ok")));
+  });
+  // Keep script path reachable for measure calls
+  try {
+    await fs.access(script);
+  } catch {
+    parselmouthCached = false;
+  }
+  return parselmouthCached;
+}
+
+/**
+ * Optional remote analysis worker (same app may point ANALYSIS_WORKER_URL here).
+ * @param {string} wavPath
+ * @param {object} ctx
+ */
+async function measureViaWorker(wavPath, ctx) {
+  const url = process.env.ANALYSIS_WORKER_URL?.trim();
+  if (!url) return null;
+  try {
+    const buf = await fs.readFile(wavPath);
+    const form = new FormData();
+    form.append("audio", new Blob([buf], { type: "audio/wav" }), "take.wav");
+    form.append("context", JSON.stringify(ctx || {}));
+    const res = await fetch(url.replace(/\/$/, "") + "/measure", {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        reason: `분석 워커 HTTP ${res.status}`,
+        engine: "worker",
+      };
+    }
+    const data = await res.json();
+    return { ok: true, ...data, engine: data.engine || "worker" };
+  } catch (err) {
+    return { ok: false, reason: `분석 워커 호출 실패: ${err.message}`, engine: "worker" };
+  }
+}
+
+async function measureViaParselmouth(wavPath, ctx) {
+  const script = path.join(speechAppRoot(), "scripts", "parselmouth_measure.py");
+  const payload = JSON.stringify({
+    speechStart: ctx.speechStart ?? null,
+    speechEnd: ctx.speechEnd ?? null,
+    vowelHint: ctx.vowelHint ?? null,
+  });
+  return new Promise((resolve) => {
+    const proc = spawn("python3", [script, wavPath], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    proc.stdout.on("data", (d) => {
+      stdout += d.toString();
+    });
+    proc.stderr.on("data", (d) => {
+      stderr += d.toString();
+    });
+    proc.on("error", (err) =>
+      resolve({ ok: false, reason: `python3 spawn: ${err.message}`, engine: "parselmouth" })
+    );
+    proc.on("close", (code) => {
+      try {
+        const data = JSON.parse(stdout || "{}");
+        if (!data.ok) {
+          resolve({
+            ok: false,
+            reason: data.reason || `parselmouth exit ${code}`,
+            engine: "parselmouth",
+            stderr: stderr.slice(-300),
+          });
+          return;
+        }
+        resolve(data);
+      } catch (err) {
+        resolve({
+          ok: false,
+          reason: `parselmouth JSON 파싱 실패: ${err.message}`,
+          engine: "parselmouth",
+          stderr: (stdout + stderr).slice(-400),
+        });
+      }
+    });
+    proc.stdin.write(payload);
+    proc.stdin.end();
+  });
 }
 
 /**
@@ -133,14 +247,28 @@ export async function measureRecording(wavPath, ctx = {}) {
         fillers: [],
       };
 
-  // Formants — optional Praat; else deferred
+  // Pitch / intensity / formants — worker → Parselmouth → Praat CLI; never fake success
   const t4 = Date.now();
-  const formants = await measureFormants(wavPath, ctx);
+  const advanced = await measureAdvancedAcoustics(wavPath, {
+    ...ctx,
+    speechStart: silence.speechStart,
+    speechEnd: silence.speechEnd,
+  });
+  const formants = advanced.formants;
+  const pitch = advanced.pitch;
+  const intensityPraat = advanced.intensity;
   stages.formants = {
     ok: formants.status === "valid",
     ms: Date.now() - t4,
     deferred: formants.status === "deferred",
     reason: formants.reason || null,
+    engine: formants.engine || null,
+  };
+  stages.pitch = {
+    ok: pitch?.status === "valid",
+    ms: Date.now() - t4,
+    reason: pitch?.reason || null,
+    engine: pitch?.engine || null,
   };
 
   return {
@@ -155,9 +283,79 @@ export async function measureRecording(wavPath, ctx = {}) {
       strength,
       fluency,
       formants,
+      pitch,
+      intensityPraat,
       silence,
     },
   };
+}
+
+/**
+ * Prefer ANALYSIS_WORKER_URL, then Parselmouth, then Praat CLI.
+ */
+async function measureAdvancedAcoustics(wavPath, ctx) {
+  const deferred = {
+    pitch: {
+      status: "deferred",
+      reason: "Praat/Parselmouth·분석 워커 없음 — F0 미측정",
+      unit: "Hz",
+      engine: null,
+    },
+    intensity: {
+      status: "deferred",
+      reason: "Praat/Parselmouth·분석 워커 없음 — 세기 미측정",
+      unit: "dB",
+      engine: null,
+    },
+    formants: {
+      status: "deferred",
+      reason: "Praat/Parselmouth 미설치 — 모음 F1·F2 로컬 측정 보류. deferred는 미완료.",
+      vowels: [],
+      engine: null,
+    },
+  };
+
+  const worker = await measureViaWorker(wavPath, ctx);
+  if (worker?.ok && (worker.pitch || worker.formants)) {
+    return {
+      pitch: worker.pitch || deferred.pitch,
+      intensity: worker.intensity || deferred.intensity,
+      formants: worker.formants || deferred.formants,
+    };
+  }
+
+  if (await parselmouthAvailable()) {
+    const pm = await measureViaParselmouth(wavPath, ctx);
+    if (pm.ok) {
+      return {
+        pitch: pm.pitch || deferred.pitch,
+        intensity: pm.intensity || deferred.intensity,
+        formants: pm.formants || deferred.formants,
+      };
+    }
+    deferred.formants.reason = pm.reason || deferred.formants.reason;
+    deferred.pitch.reason = pm.reason || deferred.pitch.reason;
+  }
+
+  if (await praatAvailable()) {
+    const formants = await measureFormantsPraatCli(wavPath, ctx);
+    return {
+      pitch: {
+        status: "held",
+        reason: "Praat CLI 경로 — F0는 Parselmouth 스크립트 권장",
+        unit: "Hz",
+        engine: "praat",
+      },
+      intensity: deferred.intensity,
+      formants,
+    };
+  }
+
+  if (worker && worker.ok === false) {
+    deferred.formants.reason = worker.reason;
+    deferred.pitch.reason = worker.reason;
+  }
+  return deferred;
 }
 
 function measureStrength(samples, sampleRate, silence, ctx) {
@@ -269,19 +467,9 @@ function detectFillers(words, transcript) {
 }
 
 /**
- * Formant extraction — Praat if present; else deferred (not fake scores).
+ * Formant extraction via Praat CLI.
  */
-async function measureFormants(wavPath, ctx) {
-  const hasPraat = await praatAvailable();
-  if (!hasPraat) {
-    return {
-      status: "deferred",
-      reason: "Praat/Parselmouth 미설치 — 모음 F1·F2 로컬 측정 보류. 표 비교 UI는 준비됨.",
-      vowels: [],
-      engine: null,
-    };
-  }
-
+async function measureFormantsPraatCli(wavPath, ctx) {
   // Minimal Praat script: report mean F1/F2 of whole file as placeholder probe.
   // Real vowel-boundary tracking needs labeled spans; we mark as approximate.
   try {

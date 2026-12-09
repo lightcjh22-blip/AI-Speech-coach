@@ -525,8 +525,30 @@
         );
       }
     }
-    if (obs.formants?.status === "deferred" || obs.formants?.status === "held") {
-      measureBits.push(`모음: ${escapeHtml(obs.formants.reason || "보류")}`);
+    if (obs.pitch?.status === "valid") {
+      const f0 = obs.pitch.f0?.mean != null ? `${obs.pitch.f0.mean} Hz` : "—";
+      const delta =
+        obs.pitch.endDeltaHz != null ? ` · 말끝 Δ ${obs.pitch.endDeltaHz} Hz` : "";
+      measureBits.push(
+        `F0 평균 ${f0}${delta} (${escapeHtml(obs.pitch.engine || "praat")})`
+      );
+    } else if (obs.pitch?.reason) {
+      measureBits.push(`F0 보류: ${escapeHtml(obs.pitch.reason)}`);
+    }
+    if (obs.intensityPraat?.status === "valid" && obs.intensityPraat.intensity?.mean != null) {
+      measureBits.push(
+        `세기 평균 ${obs.intensityPraat.intensity.mean} dB (${escapeHtml(
+          obs.intensityPraat.engine || "praat"
+        )})`
+      );
+    }
+    if (obs.formants?.status === "valid" && obs.formants.vowels?.[0]) {
+      const v = obs.formants.vowels[0];
+      measureBits.push(
+        `모음 F1 ${v.f1} Hz · F2 ${v.f2} Hz (${escapeHtml(obs.formants.engine || "")})`
+      );
+    } else if (obs.formants?.status === "deferred" || obs.formants?.status === "held") {
+      measureBits.push(`모음: ${escapeHtml(obs.formants.reason || "보류")} — 미완료`);
     }
 
     const clipsHtml = (data.clips || [])
@@ -574,7 +596,7 @@
     return `
       <p class="msg__take">회차 ${escapeHtml(takeId)}</p>
       <p class="msg__note">${scriptLine}</p>
-      <p>${escapeHtml(data.feedbackText)}</p>
+      <p>${escapeHtml(data.feedbackText || "재분석 결과")}</p>
       ${alignHtml}
       <ul class="measure-list">${measureBits
         .map((b) => `<li>${b}</li>`)
@@ -587,6 +609,12 @@
           : ""
       }
       ${clipsHtml || `<p class="msg__clip-note">구간 클립 없음</p>`}
+      <p class="msg__actions">
+        <button type="button" class="btn btn--ghost btn--tiny" data-action="reanalyze" data-take="${escapeHtml(
+          takeId
+        )}">다시 분석</button>
+        <span class="msg__note">같은 회차에 저장 · 연습 횟수 중복 없음</span>
+      </p>
       ${
         data.nextPrompt
           ? `<hr class="msg__rule" /><div class="msg__next">${scriptPromptHtml(
@@ -600,9 +628,66 @@
           ? "LIVE STT+코칭"
           : data.mode === "partial"
             ? "부분 LIVE"
-            : "모의/폴백 모드"
+            : data.reusedTranscript
+              ? "재분석 (전사 재사용)"
+              : "모의/폴백 모드"
       )}</p>
     `;
+  }
+
+  async function reanalyzeTake(takeId) {
+    if (!userId || !takeId || sending) return;
+    sending = true;
+    setStatus("같은 회차 다시 분석 중…");
+    try {
+      const res = await fetch(
+        `/api/takes/${encodeURIComponent(userId)}/${encodeURIComponent(takeId)}/reanalyze`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "content-type": "application/json",
+            "sec-fetch-site": "same-origin",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatus(
+          data.reason || data.error || `재분석 실패 (${res.status})`,
+          false
+        );
+        appendMessage(
+          "ai",
+          `<p class="msg__take">회차 ${escapeHtml(takeId)}</p>
+           <p>재분석 실패 — ${escapeHtml(data.failedAt || "unknown")}: ${escapeHtml(
+             data.reason || data.error || res.statusText
+           )}</p>`,
+          "AI 코치"
+        );
+        return;
+      }
+      if (data.audio?.fullUrl) takeAudio.set(takeId, data.audio.fullUrl);
+      renderAxes(data.axes);
+      appendMessage(
+        "ai",
+        renderFeedbackCard({
+          ...data,
+          feedbackText: data.reusedTranscript
+            ? "같은 회차 재분석 완료 (전사 재사용)."
+            : data.feedbackText,
+          transcript: data.transcript,
+        }),
+        `AI 코치 · 재분석 ${takeId}`,
+        takeId
+      );
+      setStatus("재분석 완료");
+    } catch (err) {
+      setStatus("재분석 네트워크 오류");
+    } finally {
+      sending = false;
+    }
   }
 
   async function playTakeSpan(takeId, start, end) {
@@ -781,6 +866,9 @@
     if (action === "play-full") {
       const takeId = btn.getAttribute("data-take");
       playTakeSpan(takeId, 0, Infinity);
+    }
+    if (action === "reanalyze") {
+      reanalyzeTake(btn.getAttribute("data-take"));
     }
     if (action === "play-span") {
       playTakeSpan(
