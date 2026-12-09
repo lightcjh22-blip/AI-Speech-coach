@@ -3,7 +3,24 @@
  */
 
 import { spawn } from "node:child_process";
+import path from "node:path";
 import { ensurePython, measureScriptPath } from "./runtime.js";
+
+/** Minimal env for Python — do not inherit host secrets. */
+function pythonChildEnv(pythonBin) {
+  const binDir = path.dirname(pythonBin);
+  const root = path.resolve(binDir, "..");
+  return {
+    PATH: `${binDir}:/usr/bin:/bin`,
+    HOME: process.env.HOME || "/tmp",
+    LANG: process.env.LANG || "C.UTF-8",
+    LC_ALL: process.env.LC_ALL || "C.UTF-8",
+    PYTHONNOUSERSITE: "1",
+    PYTHONPATH: "",
+    LD_LIBRARY_PATH: path.join(root, "lib"),
+    TZ: "UTC",
+  };
+}
 
 /**
  * @param {string} wavPath
@@ -14,7 +31,7 @@ export async function measureWav(wavPath, ctx = {}) {
   if (!runtime.ok || !runtime.python) {
     return {
       ok: false,
-      reason: runtime.reason || "python unavailable",
+      reason: "python runtime unavailable",
       engine: null,
     };
   }
@@ -28,7 +45,7 @@ export async function measureWav(wavPath, ctx = {}) {
   return new Promise((resolve) => {
     const proc = spawn(runtime.python, [script, wavPath], {
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, PYTHONNOUSERSITE: "1" },
+      env: pythonChildEnv(runtime.python),
     });
     let stdout = "";
     let stderr = "";
@@ -38,8 +55,8 @@ export async function measureWav(wavPath, ctx = {}) {
     proc.stderr.on("data", (d) => {
       stderr += d.toString();
     });
-    proc.on("error", (err) =>
-      resolve({ ok: false, reason: `spawn: ${err.message}`, engine: "parselmouth" })
+    proc.on("error", () =>
+      resolve({ ok: false, reason: "measure process failed to start", engine: "parselmouth" })
     );
     proc.on("close", (code) => {
       try {
@@ -47,21 +64,30 @@ export async function measureWav(wavPath, ctx = {}) {
         if (!data.ok) {
           resolve({
             ok: false,
-            reason: data.reason || `exit ${code}`,
+            reason: "measure failed",
             engine: "parselmouth",
-            stderr: stderr.slice(-400),
           });
           return;
         }
-        resolve({ ...data, via: runtime.via });
-      } catch (err) {
+        // Strip any unexpected fields; return only acoustic payload
+        resolve({
+          ok: true,
+          engine: data.engine || "parselmouth",
+          pitch: data.pitch || null,
+          intensity: data.intensity || null,
+          formants: data.formants || null,
+          via: runtime.via,
+        });
+      } catch {
         resolve({
           ok: false,
-          reason: `JSON parse: ${err.message}`,
+          reason: "measure output invalid",
           engine: "parselmouth",
-          stderr: (stdout + stderr).slice(-400),
         });
       }
+      // stderr kept local only — never returned to clients
+      void stderr;
+      void code;
     });
     proc.stdin.write(payload);
     proc.stdin.end();
