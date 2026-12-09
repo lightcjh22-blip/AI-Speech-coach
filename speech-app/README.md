@@ -28,8 +28,8 @@ Grok Build 게시는 **Next.js** (`vercel.json` framework=nextjs)로 빌드됩�
 | `ELEVENLABS_API_KEY` | 아니오 | Scribe STT + TTS. 없으면 mock 전사 / TTS 보류 |
 | `OPENAI_API_KEY` | 아니오 | 대본 생성 + 코칭. 없으면 폴백 대본·측정 기반 코칭 |
 | `ETRI_ACCESS_KEY` | 아니오 | 낭독(scripted) 발음평가만. 없으면 held. 자유답변은 호출 안 함 |
-| `ETRI_API_URL` | 키 사용 시 **예** | HTTPS 게이트웨이만 기본 허용. HTTP는 `ETRI_ALLOW_INSECURE=1` 필요 |
-| `ETRI_ALLOW_INSECURE` | 아니오 | `1`이면 cleartext HTTP ETRI URL 허용 |
+| `ETRI_API_URL` | 아니오 | 기본 공식 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor`. 키 있을 때 미설정이면 이 주소 사용 |
+| `ETRI_ALLOW_INSECURE` | 아니오 | `1`이면 비공식 cleartext HTTP URL도 허용 (공식 epretx는 플래그 없이 허용) |
 | `PORT` | 아니오 | 기본 `8787` |
 | `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (로컬 기본 `speech-app/data`, 게시 호스트는 `/tmp/…`) |
 | `AIHUB_INTERVIEW_DIR` | 아니오 | AI Hub 71592 라벨 색인 디렉터리 (기본 `$SPEECH_DATA_DIR/aihub-interview`). 원본 말뭉치·색인은 gitignored |
@@ -54,8 +54,8 @@ Published app: Cursor secrets로 `SESSION_SECRET` · `ELEVENLABS_API_KEY` · `OP
 ```bash
 # speech-app/.env (gitignored) 또는 프로세스 환경
 export ETRI_ACCESS_KEY="발급받은_액세스_키"   # epretx MyPage
-export ETRI_API_URL="https://..."             # HTTPS required
-# export ETRI_ALLOW_INSECURE=1                # only if you must use http://
+# Optional — defaults to official epretx HTTP PronunciationKor path
+# export ETRI_API_URL="http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor"
 ```
 
 Cursor 게시 앱: Secrets에 `ETRI_ACCESS_KEY` 추가 후 앱에 bind. 값은 채팅에 붙이지 마세요.

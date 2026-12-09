@@ -227,11 +227,15 @@ check("banned meta phrases rejected", () => {
   assert.equal(v.ok, false);
 });
 
-check("ETRI has no cleartext default URL", () => {
+check("ETRI defaults to official epretx HTTP when key set", () => {
   delete process.env.ETRI_API_URL;
   delete process.env.ETRI_ALLOW_INSECURE;
-  assert.equal(DEFAULT_ETRI_API_URL, "");
-  assert.equal(etriApiUrl(), "");
+  const prevKey = process.env.ETRI_ACCESS_KEY;
+  process.env.ETRI_ACCESS_KEY = "test-key-not-real";
+  assert.ok(String(DEFAULT_ETRI_API_URL).includes("epretx.etri.re.kr"));
+  assert.equal(etriApiUrl(), DEFAULT_ETRI_API_URL);
+  if (prevKey == null) delete process.env.ETRI_ACCESS_KEY;
+  else process.env.ETRI_ACCESS_KEY = prevKey;
 });
 
 check("wavToRawPcm strips RIFF header", () => {
