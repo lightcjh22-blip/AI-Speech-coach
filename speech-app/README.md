@@ -31,6 +31,8 @@ Grok Build 게시는 **Next.js** (`vercel.json` framework=nextjs)로 빌드됩�
 | `ETRI_API_URL` | 아니오 | 기본 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor` |
 | `PORT` | 아니오 | 기본 `8787` |
 | `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (로컬 기본 `speech-app/data`, 게시 호스트는 `/tmp/…`) |
+| `AIHUB_INTERVIEW_DIR` | 아니오 | AI Hub 71592 라벨 색인 디렉터리 (기본 `$SPEECH_DATA_DIR/aihub-interview`). 원본 말뭉치·색인은 gitignored |
+| `AIHUB_ZIP_DIR` | 아니오 | `npm run index:aihub`용 VL_/TL_ 라벨 zip 폴더 |
 | `SESSION_SECRET` | **예** (≥32자) | 세션 쿠키 HMAC. Cursor secrets bind / env만 — 코드에 폴백 없음. 없으면 기동·서명 거부 |
 | `RATE_LIMIT_SESSION_START_MAX` | 아니오 | `/api/session/start` 분당 한도 (기본 10, IP 키) |
 | `RATE_LIMIT_SCRIPTS_NEXT_MAX` | 아니오 | `/api/scripts/next` 분당 한도 (기본 30, 세션 키) |
@@ -85,7 +87,9 @@ speech-app/
     vowels.js       # 참조표 64값
     scripts.js      # 면접/현장 폴백
     scriptQueue.js  # 큐·리필
-    scriptGen.js    # GPT 대본(피드백과 분리)
+    scriptGen.js    # GPT 대본(피드백과 분리) + AI Hub 검색 연결
+    aihubInterview.js # 71592 라벨 색인 검색(비식별 요약)
+    scripts/index-aihub.mjs  # zip→jsonl 색인 (WAV 미해제)
     coach.js        # GPT 코칭
     etri.js         # WiseASR stub/hold
     store.js        # take-isolated JSON

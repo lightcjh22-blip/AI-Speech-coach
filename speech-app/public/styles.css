@@ -200,6 +200,15 @@ body {
   gap: 0.6rem;
 }
 
+.situation-options--wrap .chip {
+  flex: 1 1 calc(50% - 0.6rem);
+  min-width: 6.5rem;
+}
+
+#job-custom-wrap {
+  margin-top: 0.75rem;
+}
+
 .chip {
   flex: 1;
   min-width: 7.5rem;

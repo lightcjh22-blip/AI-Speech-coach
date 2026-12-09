@@ -166,12 +166,18 @@ export function speakingText(item) {
  */
 export function promptForUi(item) {
   if (!item) return { title: "", body: "", speaking: "" };
+  const jobNote = item.jobTitle
+    ? item.commonPractice || item.practiceLabel === "공통 연습"
+      ? `공통 연습 · 희망 직무 「${item.jobTitle}」`
+      : `희망 직무 「${item.jobTitle}」`
+    : item.practiceLabel || "";
   if (item.situation === "현장") {
     return {
       title: "고객 응대",
       body: `고객: 「${item.question}」`,
       speaking: item.answer,
       role: item.role,
+      jobNote,
     };
   }
   if (item.mode === "free") {
@@ -180,6 +186,7 @@ export function promptForUi(item) {
       body: item.question,
       speaking: "",
       role: item.role,
+      jobNote,
     };
   }
   return {
@@ -187,6 +194,7 @@ export function promptForUi(item) {
     body: item.question,
     speaking: item.answer,
     role: item.role,
+    jobNote,
   };
 }
 

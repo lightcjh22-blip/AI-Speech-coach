@@ -74,15 +74,42 @@ export default function HomePage() {
             />
           </label>
 
-          <label className="field">
-            <span className="field__label">목표 직군</span>
+          <fieldset className="field field--situation">
+            <legend className="field__label">어떤 직무에 지원하시나요?</legend>
+            <div
+              id="job-options"
+              className="situation-options situation-options--wrap"
+              role="radiogroup"
+              aria-label="희망 직무"
+            >
+              {/* Options filled by /api/occupations in public/app.js */}
+            </div>
+            <div id="job-custom-wrap" className="field" hidden>
+              <label className="field">
+                <span className="field__label">직접 입력한 직무명</span>
+                <input
+                  id="job-custom"
+                  name="jobTitle"
+                  type="text"
+                  maxLength={80}
+                  placeholder="예: 병원 원무과 접수, 바리스타"
+                />
+              </label>
+            </div>
+            <input type="hidden" id="job" name="job" value="" />
+            <input type="hidden" id="job-id" name="jobId" value="" />
+          </fieldset>
+
+          <label className="field" id="job-duties-wrap">
+            <span className="field__label">
+              주로 어떤 일을 하는 직무인가요? (선택)
+            </span>
             <input
-              id="job"
-              name="job"
+              id="job-duties"
+              name="jobDuties"
               type="text"
-              maxLength={40}
-              placeholder="예: 고객응대, 서비스"
-              required
+              maxLength={300}
+              placeholder="모호할 때 업무 단서를 적어 주세요"
             />
           </label>
 
@@ -94,6 +121,17 @@ export default function HomePage() {
               type="text"
               maxLength={80}
               placeholder="예: 차분하고 신뢰감 있게"
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">관련 경험 (선택)</span>
+            <textarea
+              id="experience"
+              name="experience"
+              maxLength={500}
+              rows={2}
+              placeholder="사실만 적어 주세요. 없는 경력·수치는 만들지 않습니다."
             />
           </label>
 

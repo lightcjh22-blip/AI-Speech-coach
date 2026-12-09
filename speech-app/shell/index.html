@@ -12,7 +12,7 @@
       href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20260509g" />
+    <link rel="stylesheet" href="./styles.css?v=20260509i" />
   </head>
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
@@ -62,14 +62,32 @@
           <input id="age" name="age" type="number" min="16" max="80" inputmode="numeric" placeholder="예: 24" required />
         </label>
 
-        <label class="field">
-          <span class="field__label">목표 직군</span>
-          <input id="job" name="job" type="text" maxlength="40" placeholder="예: 고객응대, 서비스" required />
+        <fieldset class="field field--situation">
+          <legend class="field__label">어떤 직무에 지원하시나요?</legend>
+          <div id="job-options" class="situation-options situation-options--wrap" role="radiogroup" aria-label="희망 직무"></div>
+          <div id="job-custom-wrap" class="field" hidden>
+            <label class="field">
+              <span class="field__label">직접 입력한 직무명</span>
+              <input id="job-custom" name="jobTitle" type="text" maxlength="80" placeholder="예: 병원 원무과 접수, 바리스타" />
+            </label>
+          </div>
+          <input type="hidden" id="job" name="job" value="" />
+          <input type="hidden" id="job-id" name="jobId" value="" />
+        </fieldset>
+
+        <label class="field" id="job-duties-wrap">
+          <span class="field__label">주로 어떤 일을 하는 직무인가요? (선택)</span>
+          <input id="job-duties" name="jobDuties" type="text" maxlength="300" placeholder="모호할 때 업무 단서를 적어 주세요" />
         </label>
 
         <label class="field">
           <span class="field__label">목표 인상 (선택)</span>
           <input id="goal" name="goal" type="text" maxlength="80" placeholder="예: 차분하고 신뢰감 있게" />
+        </label>
+
+        <label class="field">
+          <span class="field__label">관련 경험 (선택)</span>
+          <textarea id="experience" name="experience" maxlength="500" rows="2" placeholder="사실만 적어 주세요. 없는 경력·수치는 만들지 않습니다."></textarea>
         </label>
 
         <button type="submit" class="btn btn--primary btn--block">연습 시작</button>
@@ -123,6 +141,6 @@
       </footer>
     </section>
 
-    <script src="./app.js?v=20260509g" defer></script>
+    <script src="./app.js?v=20260509i" defer></script>
   </body>
 </html>

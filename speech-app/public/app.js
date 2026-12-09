@@ -178,6 +178,26 @@
     const hypo = script?.hypothetical
       ? `<p class="msg__note">가정형/예시 답변입니다. 없는 경력을 사실처럼 말하지 마세요.</p>`
       : "";
+    const jobNoteText =
+      p.jobNote ||
+      (script?.jobTitle
+        ? script?.commonPractice
+          ? `공통 연습 · 희망 직무 「${script.jobTitle}」`
+          : `희망 직무 「${script.jobTitle}」`
+        : "");
+    const jobNote = jobNoteText
+      ? `<p class="msg__note">${escapeHtml(jobNoteText)}</p>`
+      : "";
+    const sourceNote =
+      script?.searchSource?.status === "hit" && script?.corpus === "aihub:71592"
+        ? `<p class="msg__note">사례 ${escapeHtml(script.searchSource.caseId || "")} · ${escapeHtml(
+            script.generationSource || "aihub"
+          )}</p>`
+        : script?.searchSource?.status === "miss"
+          ? `<p class="msg__note">검색 miss · ${escapeHtml(
+              script.generationSource || script.searchSource.reason || "fallback"
+            )}</p>`
+          : "";
     const refBtn = speaking
       ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="tts" data-text="${escapeHtml(
           speaking
@@ -185,16 +205,83 @@
       : `<span class="msg__note">참고 발화 준비 중</span>`;
     return `
       <p><strong>${escapeHtml(p.title || "")}</strong></p>
+      ${jobNote}
       <p>${escapeHtml(p.body || script?.question || "")}</p>
       ${
         speaking
           ? `<p class="msg__script">읽을 내용 「${escapeHtml(speaking)}」</p>`
           : `<p class="msg__note">자기 말로 답해 주세요. 예시 대본 일치율은 적용하지 않습니다.</p>`
       }
+      ${sourceNote}
       <p class="msg__actions">${refBtn}
         <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">다음 대본</button>
       </p>
       ${hypo}`;
+  }
+
+  function syncJobHiddenFields() {
+    const selected = profileForm.querySelector('input[name="jobChoice"]:checked');
+    const customWrap = document.getElementById("job-custom-wrap");
+    const jobHidden = document.getElementById("job");
+    const jobIdHidden = document.getElementById("job-id");
+    const customInput = document.getElementById("job-custom");
+    if (!selected || !jobHidden || !jobIdHidden) return;
+    if (selected.value === "custom") {
+      if (customWrap) customWrap.hidden = false;
+      const title = (customInput?.value || "").trim();
+      jobHidden.value = title;
+      jobIdHidden.value = "custom";
+    } else {
+      if (customWrap) customWrap.hidden = true;
+      jobHidden.value = selected.getAttribute("data-label") || selected.value;
+      jobIdHidden.value = selected.value;
+    }
+  }
+
+  async function loadOccupations() {
+    const host = document.getElementById("job-options");
+    if (!host) return;
+    let occupations = [];
+    try {
+      const res = await fetch("/api/occupations", fetchOpts);
+      if (res.ok) {
+        const data = await res.json();
+        occupations = data.occupations || [];
+      }
+    } catch {
+      /* offline seed below */
+    }
+    if (!occupations.length) {
+      occupations = [
+        { id: "BM", label: "경영·사무" },
+        { id: "SM", label: "영업·마케팅" },
+        { id: "PS", label: "공공·행정" },
+        { id: "RND", label: "연구개발" },
+        { id: "ICT", label: "ICT·IT" },
+        { id: "ARD", label: "디자인" },
+        { id: "MM", label: "생산·제조" },
+      ];
+    }
+    host.innerHTML = occupations
+      .map(
+        (o, i) => `<label class="chip">
+        <input type="radio" name="jobChoice" value="${escapeHtml(o.id)}" data-label="${escapeHtml(
+          o.label
+        )}" ${i === 0 ? "checked" : ""} />
+        <span>${escapeHtml(o.label)}</span>
+      </label>`
+      )
+      .join("");
+    host.innerHTML += `<label class="chip">
+      <input type="radio" name="jobChoice" value="custom" data-label="" />
+      <span>직접 입력</span>
+    </label>`;
+    host.querySelectorAll('input[name="jobChoice"]').forEach((el) => {
+      el.addEventListener("change", syncJobHiddenFields);
+    });
+    const customInput = document.getElementById("job-custom");
+    if (customInput) customInput.addEventListener("input", syncJobHiddenFields);
+    syncJobHiddenFields();
   }
 
   async function startChat() {
@@ -210,7 +297,7 @@
         : profile.practiceMode === "free"
           ? "면접·내 말로"
           : "면접·예시 읽기";
-    profileSummary.textContent = `${profile.age}세 · ${profile.job} · ${modeLabel}`;
+    profileSummary.textContent = `${profile.age}세 · ${profile.jobTitle || profile.job} · ${modeLabel}`;
 
     try {
       const res = await fetch("/api/session/start", {
@@ -219,10 +306,14 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           age: profile.age,
-          job: profile.job,
+          job: profile.jobTitle || profile.job,
+          jobId: profile.jobId,
+          jobTitle: profile.jobTitle || profile.job,
+          jobDuties: profile.jobDuties || "",
           situation: profile.situation,
           practiceMode: profile.practiceMode,
           goal: profile.goal,
+          experience: profile.experience || "",
         }),
       });
       if (!res.ok) {
@@ -555,10 +646,23 @@
       form.append("scriptId", frozenScript?.id || "");
       form.append("question", frozenScript?.question || "");
       form.append("age", profile.age);
-      form.append("job", profile.job);
+      form.append("job", profile.jobTitle || profile.job);
+      form.append("jobId", profile.jobId || "");
+      form.append("jobTitle", profile.jobTitle || profile.job || "");
+      form.append("jobDuties", profile.jobDuties || "");
       form.append("goal", profile.goal || "");
       form.append("situation", profile.situation);
       form.append("practiceMode", profile.practiceMode);
+      if (frozenScript?.searchSource) {
+        form.append("searchSource", JSON.stringify(frozenScript.searchSource));
+      }
+      if (frozenScript?.generationSource) {
+        form.append("generationSource", frozenScript.generationSource);
+      }
+      if (frozenScript?.corpus === "aihub:71592" && frozenScript?.searchSource?.caseId) {
+        form.append("corpus", "aihub:71592");
+        form.append("aihubCaseId", frozenScript.aihubCaseId || frozenScript.searchSource.caseId);
+      }
       if (frozenScript?.strengthTargets) {
         form.append("strengthTargets", JSON.stringify(frozenScript.strengthTargets));
       }
@@ -605,8 +709,12 @@
           userId,
           situation: profile.situation,
           practiceMode: profile.practiceMode,
-          job: profile.job,
+          job: profile.jobTitle || profile.job,
+          jobId: profile.jobId,
+          jobTitle: profile.jobTitle || profile.job,
+          jobDuties: profile.jobDuties || "",
           goal: profile.goal,
+          experience: profile.experience || "",
         }),
       });
       if (!res.ok) throw new Error("next failed");
@@ -675,9 +783,13 @@
 
   profileForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    syncJobHiddenFields();
     const age = document.getElementById("age").value.trim();
-    const job = document.getElementById("job").value.trim();
+    const jobId = document.getElementById("job-id")?.value.trim() || "";
+    const jobTitle = document.getElementById("job")?.value.trim() || "";
+    const jobDuties = document.getElementById("job-duties")?.value.trim() || "";
     const goal = document.getElementById("goal").value.trim();
+    const experience = document.getElementById("experience")?.value.trim() || "";
     const situation =
       profileForm.querySelector('input[name="situation"]:checked')?.value || "면접";
     let practiceMode = "read";
@@ -686,10 +798,25 @@
       practiceMode =
         profileForm.querySelector('input[name="practiceMode"]:checked')?.value || "read";
     }
-    if (!age || !job) return;
-    profile = { age, job, situation, practiceMode, goal };
+    if (!age || !jobTitle || jobTitle === "기타") {
+      setStatus("희망 직무를 선택하거나 직접 입력해 주세요.");
+      return;
+    }
+    profile = {
+      age,
+      job: jobTitle,
+      jobId: jobId || "custom",
+      jobTitle,
+      jobDuties,
+      situation,
+      practiceMode,
+      goal,
+      experience,
+    };
     startChat();
   });
+
+  loadOccupations();
 
   btnReset.addEventListener("click", resetToOnboarding);
   btnRecord.addEventListener("click", () => {
