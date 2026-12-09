@@ -10,6 +10,12 @@ import { alignScript, normalizeCompareText } from "../lib/align.js";
 import { computeAxes } from "../lib/axes.js";
 import { vowelMeasure } from "../lib/acoustics.js";
 import { validateScriptCandidate, BANNED_PHRASES } from "../lib/scripts.js";
+import {
+  DEFAULT_ETRI_API_URL,
+  etriApiUrl,
+  evaluatePronunciation,
+  wavToRawPcm,
+} from "../lib/etri.js";
 
 let passed = 0;
 function check(name, fn) {
@@ -160,6 +166,38 @@ check("banned meta phrases rejected", () => {
     { situation: "면접", mode: "read" }
   );
   assert.equal(v.ok, false);
+});
+
+check("ETRI default URL is epretx WiseASR_PronunciationKor", () => {
+  delete process.env.ETRI_API_URL;
+  assert.equal(
+    DEFAULT_ETRI_API_URL,
+    "http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor"
+  );
+  assert.equal(etriApiUrl(), DEFAULT_ETRI_API_URL);
+});
+
+check("wavToRawPcm strips RIFF header", () => {
+  const header = Buffer.alloc(44, 0);
+  header.write("RIFF", 0);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.write("data", 36);
+  header.writeUInt32LE(4, 40);
+  const pcm = Buffer.from([1, 2, 3, 4]);
+  const out = wavToRawPcm(Buffer.concat([header, pcm]));
+  assert.deepEqual(out, pcm);
+});
+
+const freeSkip = await evaluatePronunciation({
+  wavPath: "/tmp/does-not-matter.wav",
+  script: "예시",
+  takeId: "t_free",
+  mode: "free",
+});
+check("ETRI free mode skips without calling network", () => {
+  assert.equal(freeSkip.status, "skipped");
 });
 
 console.log(`\n${passed} checks finished`);

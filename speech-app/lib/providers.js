@@ -5,7 +5,7 @@
 import * as sttMod from "./stt.js";
 import * as openaiCoach from "./coach.js";
 import { hasElevenLabs } from "./elevenlabs.js";
-import { hasEtri } from "./etri.js";
+import { hasEtri, etriApiUrl } from "./etri.js";
 
 /**
  * @returns {object}
@@ -22,6 +22,7 @@ export function providerStatus() {
     llm: liveLlm ? "openai" : "mock",
     tts: hasElevenLabs() ? "elevenlabs" : "unavailable",
     etri: hasEtri() ? "configured" : "held",
+    etriUrl: etriApiUrl(),
     liveStt,
     liveLlm,
     mode,

@@ -1,13 +1,61 @@
 /**
  * ETRI WiseASR_PronunciationKor — scripted reading only.
- * Stub/hold when ETRI_* credentials missing. Never invent phone-level scores.
- * Env: ETRI_API_KEY, ETRI_API_URL (optional override). Do not log keys or audio.
+ * Credentials: ETRI_ACCESS_KEY (env only; never hardcode). Alias: ETRI_API_KEY.
+ * URL: ETRI_API_URL or default http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor
+ * Audio: raw PCM 16 kHz / 16-bit LE / mono, Base64 (WAV header stripped).
+ * Free-answer modes never call ETRI. Do not log keys or audio.
  */
 
 import fs from "node:fs/promises";
 
+/** User-provided epretx gateway (HTTP :8000). Override with ETRI_API_URL for HTTPS if ETRI publishes TLS. */
+export const DEFAULT_ETRI_API_URL =
+  "http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor";
+
+/**
+ * Prefer ETRI_ACCESS_KEY (official). Accept ETRI_API_KEY as legacy alias.
+ * @returns {string}
+ */
+export function etriAccessKey() {
+  return (
+    process.env.ETRI_ACCESS_KEY?.trim() ||
+    process.env.ETRI_API_KEY?.trim() ||
+    ""
+  );
+}
+
 export function hasEtri() {
-  return Boolean(process.env.ETRI_API_KEY?.trim());
+  return Boolean(etriAccessKey());
+}
+
+export function etriApiUrl() {
+  return process.env.ETRI_API_URL?.trim() || DEFAULT_ETRI_API_URL;
+}
+
+/**
+ * Strip RIFF/WAV header → raw PCM payload ETRI expects.
+ * @param {Buffer} buf
+ * @returns {Buffer}
+ */
+export function wavToRawPcm(buf) {
+  if (!buf || buf.length < 44) return buf || Buffer.alloc(0);
+  if (buf.toString("ascii", 0, 4) !== "RIFF") return buf;
+  let offset = 12;
+  while (offset + 8 <= buf.length) {
+    const id = buf.toString("ascii", offset, offset + 4);
+    const size = buf.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (id === "data") {
+      return buf.subarray(start, Math.min(buf.length, start + size));
+    }
+    offset = start + size + (size % 2);
+  }
+  // Fallback: classic 44-byte header
+  return buf.subarray(44);
+}
+
+function isFreeMode(mode) {
+  return mode === "free" || mode === "내 말로 답하기" || mode === "내말로";
 }
 
 /**
@@ -21,8 +69,7 @@ export function hasEtri() {
 export async function evaluatePronunciation(input) {
   const { mode, script, takeId } = input;
 
-  // Free-answer: never call ETRI
-  if (mode === "free" || mode === "내 말로 답하기" || mode === "내말로") {
+  if (isFreeMode(mode)) {
     return {
       status: "skipped",
       reason: "자유답변 — ETRI 낭독 평가 대상 아님",
@@ -31,41 +78,53 @@ export async function evaluatePronunciation(input) {
       provider: "etri",
       scale: null,
       rawScore: null,
+      apiUrl: null,
     };
   }
 
   if (!hasEtri()) {
     return {
       status: "held",
-      reason: "ETRI_API_KEY 미설정 — 발음평가 보조 축 보류",
+      reason: "ETRI_ACCESS_KEY 미설정 — 발음평가 보조 보류",
       takeId,
       script,
       provider: "etri",
       scale: null,
       rawScore: null,
+      apiUrl: etriApiUrl(),
     };
   }
 
-  const apiKey = process.env.ETRI_API_KEY.trim();
-  const apiUrl =
-    process.env.ETRI_API_URL?.trim() ||
-    "https://aiopen.etri.re.kr:8000/WiseASR/PronunciationKor";
+  const accessKey = etriAccessKey();
+  const apiUrl = etriApiUrl();
 
   try {
-    const audioBuf = await fs.readFile(input.wavPath);
-    const audioBase64 = audioBuf.toString("base64");
+    const wavBuf = await fs.readFile(input.wavPath);
+    const pcm = wavToRawPcm(wavBuf);
+    if (!pcm.length) {
+      return {
+        status: "held",
+        reason: "PCM 오디오 비어 있음",
+        takeId,
+        script,
+        provider: "etri",
+        scale: null,
+        rawScore: null,
+        apiUrl,
+      };
+    }
 
-    // Payload shape follows public ETRI Open API patterns; confirm with live docs before production.
+    const audioBase64 = pcm.toString("base64");
     const res = await fetch(apiUrl, {
       method: "POST",
       headers: {
-        Authorization: apiKey,
-        "Content-Type": "application/json",
+        Authorization: accessKey,
+        "Content-Type": "application/json; charset=UTF-8",
       },
       body: JSON.stringify({
         argument: {
           language_code: "korean",
-          script,
+          script: String(script || ""),
           audio: audioBase64,
         },
       }),
@@ -83,21 +142,24 @@ export async function evaluatePronunciation(input) {
         detail: body.slice(0, 200),
         scale: null,
         rawScore: null,
+        apiUrl,
       };
     }
 
     const data = await res.json();
-    // Persist source fields only — do not invent phoneme errors or composite clarity.
+    // Persist vendor fields only — do not invent phoneme errors or composite clarity.
+    const rawScore = data?.return_object?.score ?? data?.score ?? null;
     return {
       status: "valid",
       reason: null,
       takeId,
       script,
       provider: "etri",
-      scale: "vendor_raw",
-      rawScore: data?.return_object?.score ?? data?.score ?? null,
+      scale: "vendor_raw_1_to_5",
+      rawScore,
       returnObject: data?.return_object ?? null,
       resultCode: data?.result ?? data?.result_code ?? null,
+      apiUrl,
     };
   } catch (err) {
     return {
@@ -108,6 +170,7 @@ export async function evaluatePronunciation(input) {
       provider: "etri",
       scale: null,
       rawScore: null,
+      apiUrl,
     };
   }
 }

@@ -23,10 +23,22 @@ npm test
 | --- | --- | --- |
 | `ELEVENLABS_API_KEY` | 아니오 | Scribe STT + TTS. 없으면 mock 전사 / TTS 보류 |
 | `OPENAI_API_KEY` | 아니오 | 대본 생성 + 코칭. 없으면 폴백 대본·측정 기반 코칭 |
-| `ETRI_API_KEY` | 아니오 | 낭독 발음평가만. 없으면 held |
+| `ETRI_ACCESS_KEY` | 아니오 | 낭독(scripted) 발음평가만. 없으면 held. 자유답변은 호출 안 함 |
+| `ETRI_API_URL` | 아니오 | 기본 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor` |
 | `PORT` | 아니오 | 기본 `8787` |
 
-Published app: Cursor secrets로 `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` 바인딩. 이 VM/로컬에 값이 없어도 mock으로 기동됩니다.
+Published app: Cursor secrets로 `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY` 바인딩. 이 VM/로컬에 값이 없어도 mock으로 기동됩니다.
+
+### ETRI env 설정
+
+```bash
+# speech-app/.env (gitignored) 또는 프로세스 환경
+export ETRI_ACCESS_KEY="발급받은_액세스_키"   # epretx MyPage
+# 선택: TLS 엔드포인트가 생기면 여기로 교체
+# export ETRI_API_URL="https://..."
+```
+
+Cursor 게시 앱: Secrets에 `ETRI_ACCESS_KEY` 추가 후 앱에 bind. 값은 채팅에 붙이지 마세요.
 
 로컬 **ffmpeg** 필요(mono WAV·클립). 모음 F1·F2는 Praat 설치 시에만 시도하고, 없으면 UI에 보류 사유를 표시합니다.
 

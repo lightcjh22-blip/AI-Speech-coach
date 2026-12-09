@@ -1,6 +1,6 @@
 /**
  * Speech coaching pipeline API + static UI.
- * Env (never hardcode): ELEVENLABS_API_KEY, OPENAI_API_KEY, ETRI_API_KEY, ETRI_API_URL
+ * Env (never hardcode): ELEVENLABS_API_KEY, OPENAI_API_KEY, ETRI_ACCESS_KEY, ETRI_API_URL
  * Missing keys → mock/fallback; app still runs.
  */
 
