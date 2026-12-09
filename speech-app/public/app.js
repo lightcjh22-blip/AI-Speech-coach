@@ -60,10 +60,18 @@
     modeBadge.textContent = label;
     modeBadge.dataset.mode = providers.mode;
     modeBadge.hidden = false;
+    const keys = providers.keys || {
+      elevenlabs: providers.hasElevenLabs,
+      openai: providers.hasApiKey,
+      etri: providers.hasEtri,
+    };
     modeBadge.title = [
-      providers.hasElevenLabs ? "ELEVENLABS_API_KEY" : "ElevenLabs 없음",
-      providers.hasApiKey ? "OPENAI_API_KEY" : "OpenAI 없음 → 코칭 폴백",
-      `ETRI=${providers.etri || "held"}`,
+      keys.elevenlabs ? "ElevenLabs 키 있음" : "ElevenLabs 없음",
+      keys.openai ? "OpenAI 키 있음" : "OpenAI 없음 → 코칭 폴백",
+      keys.etri ? "ETRI 키 있음" : "ETRI 보류",
+      providers.formants === "deferred_without_praat"
+        ? "Praat 미연결"
+        : `formants=${providers.formants || "?"}`,
     ].join(" · ");
   }
 
@@ -178,6 +186,26 @@
     const hypo = script?.hypothetical
       ? `<p class="msg__note">가정형/예시 답변입니다. 없는 경력을 사실처럼 말하지 마세요.</p>`
       : "";
+    const jobNoteText =
+      p.jobNote ||
+      (script?.jobTitle
+        ? script?.commonPractice
+          ? `공통 연습 · 희망 직무 「${script.jobTitle}」`
+          : `희망 직무 「${script.jobTitle}」`
+        : "");
+    const jobNote = jobNoteText
+      ? `<p class="msg__note">${escapeHtml(jobNoteText)}</p>`
+      : "";
+    const sourceNote =
+      script?.searchSource?.status === "hit" && script?.corpus === "aihub:71592"
+        ? `<p class="msg__note">사례 ${escapeHtml(script.searchSource.caseId || "")} · ${escapeHtml(
+            script.generationSource || "aihub"
+          )}</p>`
+        : script?.searchSource?.status === "miss"
+          ? `<p class="msg__note">검색 miss · ${escapeHtml(
+              script.generationSource || script.searchSource.reason || "fallback"
+            )}</p>`
+          : "";
     const refBtn = speaking
       ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="tts" data-text="${escapeHtml(
           speaking
@@ -185,16 +213,87 @@
       : `<span class="msg__note">참고 발화 준비 중</span>`;
     return `
       <p><strong>${escapeHtml(p.title || "")}</strong></p>
+      ${jobNote}
       <p>${escapeHtml(p.body || script?.question || "")}</p>
       ${
         speaking
           ? `<p class="msg__script">읽을 내용 「${escapeHtml(speaking)}」</p>`
           : `<p class="msg__note">자기 말로 답해 주세요. 예시 대본 일치율은 적용하지 않습니다.</p>`
       }
+      ${sourceNote}
       <p class="msg__actions">${refBtn}
         <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">다음 대본</button>
       </p>
       ${hypo}`;
+  }
+
+  function syncJobHiddenFields() {
+    const jobInput = document.getElementById("job");
+    const jobIdHidden = document.getElementById("job-id");
+    const hintHidden = document.getElementById("occupation-hint");
+    if (jobIdHidden) jobIdHidden.value = "custom";
+    const hint = profileForm.querySelector('input[name="corpusHint"]:checked');
+    if (hintHidden) hintHidden.value = hint && hint.value !== "" ? hint.value : "";
+    // Suggestion chips only fill the free-text field — never replace identity with corpus code
+    return jobInput?.value.trim() || "";
+  }
+
+  async function loadOccupations() {
+    const host = document.getElementById("job-options");
+    const hintHost = document.getElementById("corpus-hint-options");
+    let product = [];
+    let corpusHints = [];
+    try {
+      const res = await fetch("/api/occupations", fetchOpts);
+      if (res.ok) {
+        const data = await res.json();
+        product = data.productHopeJobs || data.occupations || [];
+        corpusHints = data.corpusSearchHints || [];
+      }
+    } catch {
+      /* offline seed */
+    }
+    if (!product.length) {
+      product = [
+        { id: "product:고객응대", label: "고객응대" },
+        { id: "product:서비스", label: "서비스" },
+        { id: "product:연구직", label: "연구직" },
+        { id: "product:서비스직", label: "서비스직" },
+        { id: "product:기획", label: "기획" },
+      ];
+    }
+    if (host) {
+      host.innerHTML = product
+        .map(
+          (o) => `<button type="button" class="chip chip--suggest" data-job-suggest="${escapeHtml(
+            o.label
+          )}"><span>${escapeHtml(o.label)}</span></button>`
+        )
+        .join("");
+      host.querySelectorAll("[data-job-suggest]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const jobInput = document.getElementById("job");
+          if (jobInput) jobInput.value = btn.getAttribute("data-job-suggest") || "";
+          syncJobHiddenFields();
+        });
+      });
+    }
+    if (hintHost) {
+      hintHost.innerHTML =
+        `<label class="chip"><input type="radio" name="corpusHint" value="" checked /><span>힌트 없음</span></label>` +
+        corpusHints
+          .map(
+            (o) => `<label class="chip">
+          <input type="radio" name="corpusHint" value="${escapeHtml(o.id)}" />
+          <span>${escapeHtml(o.label)}</span>
+        </label>`
+          )
+          .join("");
+      hintHost.querySelectorAll('input[name="corpusHint"]').forEach((el) => {
+        el.addEventListener("change", syncJobHiddenFields);
+      });
+    }
+    syncJobHiddenFields();
   }
 
   async function startChat() {
@@ -210,7 +309,7 @@
         : profile.practiceMode === "free"
           ? "면접·내 말로"
           : "면접·예시 읽기";
-    profileSummary.textContent = `${profile.age}세 · ${profile.job} · ${modeLabel}`;
+    profileSummary.textContent = `${profile.age}세 · ${profile.jobTitle || profile.job} · ${modeLabel}`;
 
     try {
       const res = await fetch("/api/session/start", {
@@ -219,10 +318,16 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           age: profile.age,
-          job: profile.job,
+          job: profile.jobTitle || profile.job,
+          jobId: profile.jobId,
+          jobTitle: profile.jobTitle || profile.job,
+          jobDuties: profile.jobDuties || "",
+          occupationHint: profile.occupationHint || "",
           situation: profile.situation,
           practiceMode: profile.practiceMode,
           goal: profile.goal,
+          experience: profile.experience || "",
+          genderGroup: profile.genderGroup || null,
         }),
       });
       if (!res.ok) {
@@ -453,8 +558,14 @@
       data.etri?.status === "held" || data.etri?.status === "skipped"
         ? `<p class="msg__note">ETRI: ${escapeHtml(data.etri.reason || "")}</p>`
         : data.etri?.status === "valid"
-          ? `<p class="msg__note">ETRI 원척도: ${escapeHtml(String(data.etri.rawScore))}</p>`
+          ? `<p class="msg__note">ETRI 문장 발음평가 · 원척도(${escapeHtml(
+              String(data.etri.scale || "vendor_raw")
+            )}): ${escapeHtml(String(data.etri.rawScore))} · 문장 점수만 표시 (음소 정오 미측정)</p>`
           : "";
+    const mockNote =
+      data.sttMode === "fallback" || data.sttProvider === "mock"
+        ? `<p class="msg__note">모의 전사 — 이력·축 해금 근거로 쓰지 않습니다.</p>`
+        : "";
 
     const scriptLine = data.scriptText
       ? `방금 읽은 대본 「${escapeHtml(data.scriptText)}」`
@@ -469,6 +580,7 @@
         .map((b) => `<li>${b}</li>`)
         .join("")}</ul>
       ${etriNote}
+      ${mockNote}
       ${
         data.transcript
           ? `<p class="msg__note">전사: ${escapeHtml(data.transcript)}</p>`
@@ -555,10 +667,25 @@
       form.append("scriptId", frozenScript?.id || "");
       form.append("question", frozenScript?.question || "");
       form.append("age", profile.age);
-      form.append("job", profile.job);
+      form.append("job", profile.jobTitle || profile.job);
+      form.append("jobId", profile.jobId || "");
+      form.append("jobTitle", profile.jobTitle || profile.job || "");
+      form.append("jobDuties", profile.jobDuties || "");
       form.append("goal", profile.goal || "");
+      form.append("experience", profile.experience || "");
+      if (profile.genderGroup) form.append("genderGroup", profile.genderGroup);
       form.append("situation", profile.situation);
       form.append("practiceMode", profile.practiceMode);
+      if (frozenScript?.searchSource) {
+        form.append("searchSource", JSON.stringify(frozenScript.searchSource));
+      }
+      if (frozenScript?.generationSource) {
+        form.append("generationSource", frozenScript.generationSource);
+      }
+      if (frozenScript?.corpus === "aihub:71592" && frozenScript?.searchSource?.caseId) {
+        form.append("corpus", "aihub:71592");
+        form.append("aihubCaseId", frozenScript.aihubCaseId || frozenScript.searchSource.caseId);
+      }
       if (frozenScript?.strengthTargets) {
         form.append("strengthTargets", JSON.stringify(frozenScript.strengthTargets));
       }
@@ -605,8 +732,13 @@
           userId,
           situation: profile.situation,
           practiceMode: profile.practiceMode,
-          job: profile.job,
+          job: profile.jobTitle || profile.job,
+          jobId: profile.jobId,
+          jobTitle: profile.jobTitle || profile.job,
+          jobDuties: profile.jobDuties || "",
+          occupationHint: profile.occupationHint || "",
           goal: profile.goal,
+          experience: profile.experience || "",
         }),
       });
       if (!res.ok) throw new Error("next failed");
@@ -675,9 +807,19 @@
 
   profileForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    syncJobHiddenFields();
     const age = document.getElementById("age").value.trim();
-    const job = document.getElementById("job").value.trim();
+    const jobId = document.getElementById("job-id")?.value.trim() || "custom";
+    const jobTitle = document.getElementById("job")?.value.trim() || "";
+    const jobDuties = document.getElementById("job-duties")?.value.trim() || "";
+    const occupationHint =
+      document.getElementById("occupation-hint")?.value.trim() || "";
     const goal = document.getElementById("goal").value.trim();
+    const experience = document.getElementById("experience")?.value.trim() || "";
+    const genderRaw =
+      profileForm.querySelector('input[name="genderGroup"]:checked')?.value || "";
+    const genderGroup =
+      genderRaw === "male" || genderRaw === "female" ? genderRaw : null;
     const situation =
       profileForm.querySelector('input[name="situation"]:checked')?.value || "면접";
     let practiceMode = "read";
@@ -686,10 +828,27 @@
       practiceMode =
         profileForm.querySelector('input[name="practiceMode"]:checked')?.value || "read";
     }
-    if (!age || !job) return;
-    profile = { age, job, situation, practiceMode, goal };
+    if (!age || !jobTitle || jobTitle === "기타") {
+      setStatus("희망 직무를 직접 입력해 주세요.");
+      return;
+    }
+    profile = {
+      age,
+      job: jobTitle,
+      jobId: jobId || "custom",
+      jobTitle,
+      jobDuties,
+      occupationHint: occupationHint || null,
+      situation,
+      practiceMode,
+      goal,
+      experience,
+      genderGroup,
+    };
     startChat();
   });
+
+  loadOccupations();
 
   btnReset.addEventListener("click", resetToOnboarding);
   btnRecord.addEventListener("click", () => {

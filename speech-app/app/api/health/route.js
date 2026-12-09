@@ -10,10 +10,12 @@ export async function GET() {
   try {
     const { providerStatus } = await import("../../../lib/providers.js");
     const { ffmpegAvailable } = await import("../../../lib/audio.js");
+    const providers = providerStatus();
     return Response.json({
       ok: true,
       runtime: "next-app-router",
-      providers: providerStatus(),
+      providers,
+      keys: providers.keys,
       ffmpeg: await ffmpegAvailable(),
       formants: "praat_optional_deferred",
       ts: new Date().toISOString(),

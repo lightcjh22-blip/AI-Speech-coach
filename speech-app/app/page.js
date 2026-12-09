@@ -74,15 +74,53 @@ export default function HomePage() {
             />
           </label>
 
-          <label className="field">
-            <span className="field__label">목표 직군</span>
+          <fieldset className="field field--situation">
+            <legend className="field__label">어떤 직무에 지원하시나요?</legend>
+            <label className="field">
+              <span className="field__label">희망 직무 (직접 입력)</span>
+              <input
+                id="job"
+                name="job"
+                type="text"
+                maxLength={80}
+                placeholder="예: 고객응대, 서비스, 연구직, 기획"
+                required
+              />
+            </label>
+            <p className="field__hint">
+              기존처럼 직무명을 직접 적습니다. 아래는 선택 제안일 뿐입니다.
+            </p>
+            <div
+              id="job-options"
+              className="situation-options situation-options--wrap"
+              role="group"
+              aria-label="희망 직무 제안"
+            >
+              {/* Product suggestions filled by /api/occupations */}
+            </div>
+            <div id="corpus-hint-wrap" className="field" hidden>
+              <span className="field__label">검색 대분류 힌트 (선택 · 말뭉치 코드)</span>
+              <div
+                id="corpus-hint-options"
+                className="situation-options situation-options--wrap"
+                role="radiogroup"
+                aria-label="AI Hub 검색 힌트"
+              />
+            </div>
+            <input type="hidden" id="job-id" name="jobId" value="custom" />
+            <input type="hidden" id="occupation-hint" name="occupationHint" value="" />
+          </fieldset>
+
+          <label className="field" id="job-duties-wrap">
+            <span className="field__label">
+              주로 어떤 일을 하는 직무인가요? (선택)
+            </span>
             <input
-              id="job"
-              name="job"
+              id="job-duties"
+              name="jobDuties"
               type="text"
-              maxLength={40}
-              placeholder="예: 고객응대, 서비스"
-              required
+              maxLength={300}
+              placeholder="모호할 때 업무 단서를 적어 주세요"
             />
           </label>
 
@@ -96,6 +134,67 @@ export default function HomePage() {
               placeholder="예: 차분하고 신뢰감 있게"
             />
           </label>
+
+          <label className="field">
+            <span className="field__label">관련 경험 (선택)</span>
+            <textarea
+              id="experience"
+              name="experience"
+              maxLength={500}
+              rows={2}
+              placeholder="사실만 적어 주세요. 없는 경력·수치는 만들지 않습니다."
+            />
+          </label>
+
+          <fieldset className="field field--situation">
+            <legend className="field__label">
+              모음 참조표 집단 (선택 · 음성으로 추정하지 않음)
+            </legend>
+            <div
+              className="situation-options"
+              role="radiogroup"
+              aria-label="참조표 집단"
+            >
+              <label className="chip">
+                <input
+                  type="radio"
+                  name="genderGroup"
+                  value=""
+                  defaultChecked
+                />
+                <span>선택 안 함</span>
+              </label>
+              <label className="chip">
+                <input type="radio" name="genderGroup" value="male" />
+                <span>남성 표</span>
+              </label>
+              <label className="chip">
+                <input type="radio" name="genderGroup" value="female" />
+                <span>여성 표</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <aside className="privacy-note" aria-label="개인정보·데이터 안내">
+            <p className="privacy-note__title">연습 데이터 안내</p>
+            <ul className="privacy-note__list">
+              <li>
+                녹음·전사·대본·나이/직군 등 연습 프로필이 이 앱 서버에
+                저장됩니다.
+              </li>
+              <li>
+                STT·TTS·코칭을 위해 ElevenLabs·OpenAI 등 외부 API로 음성이
+                전송될 수 있습니다. 키가 없으면 모의/폴백으로 동작합니다.
+              </li>
+              <li>
+                인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지
+                않도록 설계되어 있습니다.
+              </li>
+              <li>
+                모음 F1·F2(Praat) 로컬 측정은 현재 연결되지 않았습니다.
+              </li>
+            </ul>
+          </aside>
 
           <button type="submit" className="btn btn--primary btn--block">
             연습 시작
@@ -205,7 +304,9 @@ export default function HomePage() {
             </button>
           </div>
           <p className="composer__hint">
-            마이크는 HTTPS 또는 localhost에서만 동작합니다.
+            마이크는 HTTPS 또는 localhost에서만 동작합니다. 보내면 녹음이
+            분석용으로 서버에 저장되며, 설정에 따라 외부 STT로 전송될 수
+            있습니다.
           </p>
         </footer>
       </section>

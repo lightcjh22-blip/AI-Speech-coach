@@ -4,10 +4,12 @@
  */
 
 import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { relativeDb } from "../lib/audio.js";
 import { flattenRefValues, vowelDelta, VOWEL_ORDER } from "../lib/vowels.js";
 import { alignScript, normalizeCompareText } from "../lib/align.js";
-import { computeAxes } from "../lib/axes.js";
+import { computeAxes, isMockSttTake } from "../lib/axes.js";
 import { vowelMeasure } from "../lib/acoustics.js";
 import { validateScriptCandidate, BANNED_PHRASES } from "../lib/scripts.js";
 import {
@@ -16,6 +18,29 @@ import {
   evaluatePronunciation,
   wavToRawPcm,
 } from "../lib/etri.js";
+import {
+  parseLabelRecord,
+  searchInterviewCases,
+  summarizeCaseForLlm,
+  resolveOccupationCodes,
+  clearAihubCache,
+  assessCaseWorkRelevance,
+  AIHUB_CORPUS_ID,
+} from "../lib/aihubInterview.js";
+import { generateScripts } from "../lib/scriptGen.js";
+import {
+  resolveJobSelection,
+  listProductHopeJobs,
+  hopeJobPreservationReport,
+  corpusOccupationIds,
+  CUSTOM_JOB_ID,
+  PRECHANGE_JOB_PLACEHOLDERS,
+} from "../lib/occupations.js";
+import { nextSpoken, peekQueue, _resetQueues } from "../lib/scriptQueue.js";
+import { providerStatus } from "../lib/providers.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const AIHUB_FIXTURE_DIR = path.join(__dirname, "fixtures", "aihub-interview");
 
 let passed = 0;
 function check(name, fn) {
@@ -114,6 +139,40 @@ check("axes unlock 0→20% with one rate take", () => {
   assert.equal(one.percent, 20);
 });
 
+check("mock STT take does not unlock axes", () => {
+  const mockOnly = computeAxes([
+    {
+      id: "tm",
+      contentHash: "mockhash",
+      sttProvider: "mock",
+      sttMode: "fallback",
+      transcriptIsMock: true,
+      observations: {
+        rate: {
+          status: "valid",
+          spokenSyllables: 20,
+          syllablesPerSec: 5,
+          speechStart: 0,
+          speechEnd: 4,
+        },
+        fluency: { status: "valid", pauseCount: 0, pauseRatio: 0 },
+        strength: {
+          status: "valid",
+          words: [
+            { word: "예약", relativeDb: 1 },
+            { word: "변경", relativeDb: -1 },
+          ],
+        },
+      },
+    },
+  ]);
+  assert.equal(mockOnly.unlockedCount, 0);
+  assert.equal(mockOnly.percent, 0);
+  assert.equal(mockOnly.axes.rate.unlocked, false);
+  assert.equal(mockOnly.axes.fluency.unlocked, false);
+  assert.equal(mockOnly.axes.strength.unlocked, false);
+});
+
 check("axes: same contentHash does not double-count rate", () => {
   const takes = [
     {
@@ -196,8 +255,266 @@ const freeSkip = await evaluatePronunciation({
   takeId: "t_free",
   mode: "free",
 });
+check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
+  const s = providerStatus();
+  assert.ok(s.keys);
+  assert.equal(typeof s.keys.elevenlabs, "boolean");
+  assert.equal(typeof s.keys.openai, "boolean");
+  assert.equal(typeof s.keys.etri, "boolean");
+  assert.equal(typeof s.keys.session, "boolean");
+  assert.equal("etriUrl" in s, false);
+  assert.equal(s.formants, "deferred_without_praat");
+});
+
 check("ETRI free mode skips without calling network", () => {
   assert.equal(freeSkip.status, "skipped");
 });
+
+check("aihub parseLabelRecord extracts Q/A + meta", () => {
+  const parsed = parseLabelRecord(
+    {
+      dataSet: {
+        info: { occupation: "SM", experience: "EXPERIENCED" },
+        question: { raw: { text: "  영업 목표를 어떻게 잡나요? " } },
+        answer: { raw: { text: "고객 데이터를 먼저 보고 주간 목표를 정합니다." } },
+      },
+    },
+    { id: "case_sm_1" }
+  );
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.case.occupation, "SM");
+  assert.equal(parsed.case.experience, "EXPERIENCED");
+  assert.ok(parsed.case.question.includes("영업"));
+});
+
+check("aihub parseLabelRecord skips empty question", () => {
+  const parsed = parseLabelRecord({
+    dataSet: {
+      info: { occupation: "BM", experience: "NEW" },
+      question: { raw: { text: "  " } },
+      answer: { raw: { text: "답" } },
+    },
+  });
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.reason, "empty_question");
+});
+
+check("aihub occupation aliases resolve", () => {
+  assert.deepEqual(resolveOccupationCodes("마케팅"), ["SM"]);
+  assert.ok(resolveOccupationCodes("일반").includes("BM"));
+  assert.deepEqual(resolveOccupationCodes("바리스타", "ICT"), ["ICT"]);
+});
+
+check("product hope-job placeholders preserved (not corpus-only)", () => {
+  const labels = listProductHopeJobs().map((o) => o.label);
+  for (const p of PRECHANGE_JOB_PLACEHOLDERS) {
+    assert.ok(labels.includes(p), `missing product suggestion ${p}`);
+  }
+  const report = hopeJobPreservationReport();
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.corpusSearchHintIds, ["ARD", "BM", "ICT", "MM", "PS", "RND", "SM"]);
+  assert.deepEqual(corpusOccupationIds(), report.corpusSearchHintIds);
+});
+
+check("custom job title never collapses to 기타", () => {
+  const custom = resolveJobSelection({
+    jobId: CUSTOM_JOB_ID,
+    jobTitle: "병원 원무과 접수",
+  });
+  assert.ok(["custom", "freeText"].includes(custom.jobSource));
+  assert.equal(custom.jobTitle, "병원 원무과 접수");
+  assert.notEqual(custom.jobTitle, "기타");
+  const invalid = resolveJobSelection({ jobTitle: "기타" });
+  assert.equal(invalid.jobSource, "invalid");
+});
+
+check("side-mention barista anecdote is not work-relevant", () => {
+  const row = {
+    question: "면접자님께서는 사교성이 좋으신 편인가요?",
+    answer:
+      "카페에서 바리스타나 마트의 직원은 하루에 수백 명의 사람을 상대하기 때문에 대부분 무시하거나 무례한 경우가 많습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["바리스타"], {
+    jobTitle: "바리스타",
+    jobDuties: "에스프레소 추출",
+  });
+  assert.equal(a.relevant, false);
+  assert.equal(a.rejectReason, "side_mention_only");
+});
+
+check("substring token inside longer word is not a hit", () => {
+  const row = {
+    question: "대외 활동에서 무엇을 배우셨나요?",
+    answer: "대회 활동들을 하며 말하는 스피킹에 대해 많이 배웠고 협업 프로젝트도 했습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["피킹"], {
+    jobTitle: "물류센터 피킹 담당",
+    jobDuties: "피킹, 박스 패킹",
+  });
+  assert.equal(a.relevant, false);
+  assert.equal(a.rejectReason, "no_title_token");
+});
+
+check("spaced 스피킹 transcript does not count as 피킹 duty", () => {
+  const row = {
+    question: "대외 활동에서 무엇을 배우셨나요?",
+    answer: "직접 이렇게 스 피킹은 안되더라도 번역기로 안내했습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["피킹"], {
+    jobTitle: "물류센터 피킹 담당",
+    jobDuties: "피킹, 박스 패킹, 출고 검수",
+  });
+  assert.equal(a.relevant, false);
+});
+
+check("generic customer-service overlap is not barista work evidence", () => {
+  const row = {
+    question: "창의적으로 문제를 해결한 경험이 있나요?",
+    answer: "식당에서 응대를 할 때 특정 브랜드 음료를 거부한 고객님께 다른 선택을 안내했습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["바리스타", "고객", "응대"], {
+    jobTitle: "바리스타",
+    jobDuties: "에스프레소 추출과 고객 응대",
+  });
+  assert.equal(a.relevant, false);
+  assert.ok(["generic_token_overlap_only", "no_title_token", "weak_work_relevance"].includes(a.rejectReason));
+});
+
+check("barista case with role duties and judgment is relevant", () => {
+  const row = {
+    question: "바리스타로서 클레임 고객을 어떻게 대응하시겠어요?",
+    answer: "먼저 주문과 추출 상태를 확인한 뒤 에스프레소를 다시 내려 고객께 안내하겠습니다.",
+  };
+  const a = assessCaseWorkRelevance(row, ["바리스타", "에스프레소"], {
+    jobTitle: "바리스타",
+    jobDuties: "에스프레소 추출과 고객 응대",
+  });
+  assert.equal(a.relevant, true);
+  assert.ok(a.evidence.some((e) => e.startsWith("token:") || e.startsWith("duty:")));
+});
+
+check("isMockSttTake helper flags mock provider", () => {
+  assert.equal(isMockSttTake({ sttProvider: "mock", sttMode: "fallback" }), true);
+  assert.equal(isMockSttTake({ sttProvider: "elevenlabs", sttMode: "live" }), false);
+});
+
+clearAihubCache();
+const searchHit = await searchInterviewCases({
+  job: "경영",
+  jobTitle: "경영·사무",
+  occupationHint: "BM",
+  experience: "신입",
+  questionType: "situational",
+  dir: AIHUB_FIXTURE_DIR,
+  limit: 1,
+});
+check("aihub local search finds fixture case", () => {
+  assert.equal(searchHit.status, "hit");
+  assert.equal(searchHit.matches.length, 1);
+  assert.equal(searchHit.matches[0].id, "ckmk_d_bm_f_n_fixture1");
+  const summary = summarizeCaseForLlm(searchHit.matches[0]);
+  assert.equal(summary.corpus, AIHUB_CORPUS_ID);
+  assert.ok(summary.note.includes("이력"));
+  assert.ok(!JSON.stringify(summary).includes("성과연봉"));
+});
+
+clearAihubCache();
+const searchMiss = await searchInterviewCases({
+  jobTitle: "바리스타",
+  jobDuties: "에스프레소 추출과 고객 응대",
+  jobSource: "custom",
+  experience: "신입",
+  dir: AIHUB_FIXTURE_DIR,
+  limit: 3,
+});
+check("aihub custom job without title tokens → miss", () => {
+  assert.equal(searchMiss.status, "miss");
+  assert.equal(searchMiss.matches.length, 0);
+});
+
+const prevKey = process.env.OPENAI_API_KEY;
+delete process.env.OPENAI_API_KEY;
+process.env.AIHUB_INTERVIEW_DIR = AIHUB_FIXTURE_DIR;
+clearAihubCache();
+const generated = await generateScripts({
+  situation: "면접",
+  mode: "read",
+  jobId: "BM",
+  jobTitle: "경영·사무",
+  jobSource: "preset",
+  occupationHint: "BM",
+  experience: "신입",
+});
+check("scriptGen interview uses aihub case without GPT", () => {
+  assert.ok(generated.length >= 1);
+  assert.equal(generated[0].source, "aihub");
+  assert.equal(generated[0].corpus, AIHUB_CORPUS_ID);
+  assert.equal(generated[0].searchSource?.corpus, AIHUB_CORPUS_ID);
+  assert.equal(generated[0].generationSource, "aihub_local");
+  assert.equal(generated[0].jobTitle, "경영·사무");
+  assert.ok(generated[0].question);
+  assert.ok(generated[0].answer);
+});
+
+const missGen = await generateScripts({
+  situation: "면접",
+  mode: "read",
+  jobId: "custom",
+  jobTitle: "바리스타",
+  jobSource: "custom",
+  jobDuties: "카페 음료 제조",
+  experience: "신입",
+});
+check("scriptGen miss keeps custom title + fallback provenance", () => {
+  assert.ok(missGen.length >= 1);
+  assert.equal(missGen[0].jobTitle, "바리스타");
+  assert.notEqual(missGen[0].jobTitle, "기타");
+  assert.equal(missGen[0].searchSource?.status, "miss");
+  assert.notEqual(missGen[0].corpus, AIHUB_CORPUS_ID);
+  assert.equal(missGen[0].commonPractice, true);
+});
+
+const fieldScripts = await generateScripts({
+  situation: "현장",
+  mode: "field",
+  jobTitle: "경영·사무",
+});
+check("scriptGen field mode skips aihub corpus tag", () => {
+  assert.ok(fieldScripts.length >= 1);
+  assert.notEqual(fieldScripts[0].corpus, AIHUB_CORPUS_ID);
+  assert.notEqual(fieldScripts[0].source, "aihub");
+});
+
+_resetQueues();
+const qA = await nextSpoken("u1", "면접", "read", {
+  jobTitle: "바리스타",
+  jobId: "custom",
+  jobSource: "custom",
+});
+const qB = await nextSpoken("u1", "면접", "read", {
+  jobTitle: "응급구조사",
+  jobId: "custom",
+  jobSource: "custom",
+});
+const peekA = await peekQueue("u1", "면접", "read", "바리스타", {
+  jobId: "custom",
+  jobSource: "custom",
+});
+const peekB = await peekQueue("u1", "면접", "read", "응급구조사", {
+  jobId: "custom",
+  jobSource: "custom",
+});
+check("queue keys separate custom job titles", () => {
+  assert.equal(qA.jobTitle, "바리스타");
+  assert.equal(qB.jobTitle, "응급구조사");
+  assert.ok(Array.isArray(peekA));
+  assert.ok(Array.isArray(peekB));
+});
+
+if (prevKey !== undefined) process.env.OPENAI_API_KEY = prevKey;
+else delete process.env.OPENAI_API_KEY;
+delete process.env.AIHUB_INTERVIEW_DIR;
+clearAihubCache();
+_resetQueues();
 
 console.log(`\n${passed} checks finished`);

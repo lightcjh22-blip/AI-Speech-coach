@@ -31,12 +31,59 @@ export async function ffmpegAvailable() {
 }
 
 /**
- * Convert to 16 kHz mono PCM WAV for analysis. No loudness compression.
+ * If input is already mono PCM s16le @ 16 kHz WAV, copy it for analysis
+ * without ffmpeg (publish hosts may lack ffmpeg).
  * @param {string} inputPath
  * @param {string} outDir
- * @returns {Promise<{ ok: boolean, wavPath: string | null, stderr?: string }>}
+ * @returns {Promise<{ ok: boolean, wavPath: string | null, via?: string }>}
+ */
+export async function copyAnalysisWavIfReady(inputPath, outDir) {
+  try {
+    const buf = await fs.readFile(inputPath);
+    if (buf.length < 44 || buf.toString("ascii", 0, 4) !== "RIFF") {
+      return { ok: false, wavPath: null };
+    }
+    let offset = 12;
+    let sampleRate = 0;
+    let channels = 0;
+    let bitsPerSample = 0;
+    let hasData = false;
+    while (offset + 8 <= buf.length) {
+      const id = buf.toString("ascii", offset, offset + 4);
+      const size = buf.readUInt32LE(offset + 4);
+      const start = offset + 8;
+      if (id === "fmt " && size >= 16) {
+        channels = buf.readUInt16LE(start + 2);
+        sampleRate = buf.readUInt32LE(start + 4);
+        bitsPerSample = buf.readUInt16LE(start + 14);
+      } else if (id === "data") {
+        hasData = size > 0;
+      }
+      offset = start + size + (size % 2);
+    }
+    if (!(hasData && channels === 1 && sampleRate === 16000 && bitsPerSample === 16)) {
+      return { ok: false, wavPath: null };
+    }
+    await fs.mkdir(outDir, { recursive: true });
+    const wavPath = path.join(outDir, `take_${randomUUID().slice(0, 10)}.wav`);
+    await fs.copyFile(inputPath, wavPath);
+    return { ok: true, wavPath, via: "pcm_wav_passthrough" };
+  } catch {
+    return { ok: false, wavPath: null };
+  }
+}
+
+/**
+ * Convert to 16 kHz mono PCM WAV for analysis. No loudness compression.
+ * Prefers passthrough when the upload is already analysis-ready PCM WAV.
+ * @param {string} inputPath
+ * @param {string} outDir
+ * @returns {Promise<{ ok: boolean, wavPath: string | null, stderr?: string, via?: string }>}
  */
 export async function toMonoWav(inputPath, outDir) {
+  const ready = await copyAnalysisWavIfReady(inputPath, outDir);
+  if (ready.ok) return ready;
+
   await fs.mkdir(outDir, { recursive: true });
   const wavPath = path.join(outDir, `take_${randomUUID().slice(0, 10)}.wav`);
   const result = await run("ffmpeg", [
@@ -56,7 +103,7 @@ export async function toMonoWav(inputPath, outDir) {
     await fs.unlink(wavPath).catch(() => {});
     return { ok: false, wavPath: null, stderr: result.stderr };
   }
-  return { ok: true, wavPath };
+  return { ok: true, wavPath, via: "ffmpeg" };
 }
 
 /**

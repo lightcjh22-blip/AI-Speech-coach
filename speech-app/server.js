@@ -29,8 +29,19 @@ import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
 import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
-import { promptForUi, speakingText, STRENGTH_DRILL } from "./lib/scripts.js";
+import { promptForUi, speakingText, STRENGTH_DRILL, CONSONANT_DRILLS } from "./lib/scripts.js";
+import { generateScripts } from "./lib/scriptGen.js";
 import { vowelTableForUi } from "./lib/vowels.js";
+import {
+  listProductHopeJobs,
+  listCorpusSearchHints,
+  resolveJobSelection,
+  needsJobDutiesHint,
+  occupationAuditIds,
+  corpusOccupationIds,
+  hopeJobPreservationReport,
+  CUSTOM_JOB_ID,
+} from "./lib/occupations.js";
 import {
   ensureSession,
   requireSession,
@@ -46,7 +57,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20260509e";
+const ASSET_VERSION = "20260509m";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -161,9 +172,11 @@ app.use("/data", (_req, res) => {
 });
 
 app.get("/api/health", async (_req, res) => {
+  const providers = providerStatus();
   res.json({
     ok: true,
-    providers: providerStatus(),
+    providers,
+    keys: providers.keys,
     ffmpeg: await ffmpegAvailable(),
     formants: "praat_optional_deferred",
   });
@@ -171,6 +184,20 @@ app.get("/api/health", async (_req, res) => {
 
 app.get("/api/vowels", (_req, res) => {
   res.json({ source: "Yoon & Kang 2014", unit: "Hz", vowels: vowelTableForUi() });
+});
+
+app.get("/api/occupations", (_req, res) => {
+  res.json({
+    // Product hope-job suggestions (pre-change placeholders restored)
+    occupations: listProductHopeJobs(),
+    productHopeJobs: listProductHopeJobs(),
+    // AI Hub codes — search metadata / optional hints only
+    corpusSearchHints: listCorpusSearchHints(),
+    customId: CUSTOM_JOB_ID,
+    auditIds: occupationAuditIds(),
+    corpusOccupationIds: corpusOccupationIds(),
+    preservation: hopeJobPreservationReport(),
+  });
 });
 
 app.get("/api/scripts", requireSession(), async (req, res) => {
@@ -182,26 +209,64 @@ app.get("/api/scripts", requireSession(), async (req, res) => {
         ? "free"
         : "read";
   const userId = req.sessionUserId;
+  const jobTitle = String(req.query.jobTitle || req.query.job || "").trim();
   res.json({
     situation,
     mode,
-    queue: peekQueue(userId, situation, mode),
+    queue: await peekQueue(userId, situation, mode, jobTitle),
     strengthDrill: STRENGTH_DRILL,
+    consonantDrills: CONSONANT_DRILLS,
   });
+});
+
+/**
+ * Synchronous script issue (awaits GPT/AI Hub) — usable on serverless where
+ * fire-and-forget queue refill does not survive the request.
+ */
+app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const jobs = resolveJobSelection(body);
+    const sit = body.situation === "현장" ? "현장" : "면접";
+    const mode =
+      sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
+    const items = await generateScripts({
+      situation: sit,
+      mode,
+      job: jobs.jobTitle || body.job,
+      jobTitle: jobs.jobTitle || body.job,
+      jobId: jobs.jobId,
+      jobSource: jobs.jobSource,
+      jobDuties: jobs.jobDuties || body.jobDuties,
+      occupationHint: jobs.occupationHint,
+      goal: body.goal,
+      experience: body.experience || "신입",
+    });
+    const script = items[0] || null;
+    res.json({
+      scripts: items,
+      script,
+      prompt: script ? promptForUi(script) : null,
+      speakingText: script ? speakingText(script) : "",
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "script generate failed" });
+  }
 });
 
 app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
   try {
     const body = req.body || {};
     const age = String(body.age || "").trim();
-    const job = String(body.job || "").trim().slice(0, 40);
+    const jobs = resolveJobSelection(body);
     const situation = body.situation === "현장" ? "현장" : "면접";
     let practiceMode = "read";
     if (situation === "현장") practiceMode = "field";
     else if (body.practiceMode === "free" || body.mode === "free") practiceMode = "free";
     else practiceMode = "read";
 
-    if (!age || !job) {
+    if (!age || !jobs.jobTitle) {
       return res.status(400).json({ error: "age, job required" });
     }
 
@@ -209,7 +274,12 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
     const userId = ensureSession(req, res);
     const profile = {
       age,
-      job,
+      job: jobs.jobTitle,
+      jobId: jobs.jobId,
+      jobTitle: jobs.jobTitle,
+      jobSource: jobs.jobSource,
+      jobDuties: jobs.jobDuties,
+      occupationHint: jobs.occupationHint,
       situation,
       practiceMode,
       goal: String(body.goal || "").trim().slice(0, 80),
@@ -220,7 +290,12 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
     };
     const user = await upsertUser(userId, profile);
     const script = await nextSpoken(userId, situation, practiceMode, {
-      job,
+      job: jobs.jobTitle,
+      jobTitle: jobs.jobTitle,
+      jobId: jobs.jobId,
+      jobSource: jobs.jobSource,
+      jobDuties: jobs.jobDuties,
+      occupationHint: jobs.occupationHint,
       goal: profile.goal,
       experience: profile.experience,
     });
@@ -233,12 +308,19 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       script,
       prompt: ui,
       speakingText: speakingText(script),
-      queue: peekQueue(userId, situation, practiceMode),
+      queue: await peekQueue(userId, situation, practiceMode, jobs.jobTitle, {
+        jobId: jobs.jobId,
+        jobSource: jobs.jobSource,
+        jobDuties: jobs.jobDuties,
+        occupationHint: jobs.occupationHint,
+        experience: profile.experience,
+      }),
       habitSummary: prior.habitSummary || "",
       takeCount: (user.takes || []).length,
       axes: prior.axes,
       providers: providerStatus(),
       assetVersion: ASSET_VERSION,
+      needsJobDuties: needsJobDutiesHint(jobs),
     });
   } catch (err) {
     console.error(err);
@@ -254,20 +336,32 @@ app.post("/api/session/reset", (req, res) => {
 app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, res) => {
   try {
     const userId = req.sessionUserId;
-    const { situation, practiceMode, job, goal, experience } = req.body || {};
-    const sit = situation === "현장" ? "현장" : "면접";
+    const body = req.body || {};
+    const jobs = resolveJobSelection(body);
+    const sit = body.situation === "현장" ? "현장" : "면접";
     const mode =
-      sit === "현장" ? "field" : practiceMode === "free" ? "free" : "read";
+      sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
     const script = await nextSpoken(userId, sit, mode, {
-      job,
-      goal,
-      experience,
+      job: jobs.jobTitle || body.job,
+      jobTitle: jobs.jobTitle || body.job,
+      jobId: jobs.jobId,
+      jobSource: jobs.jobSource,
+      jobDuties: jobs.jobDuties || body.jobDuties,
+      occupationHint: jobs.occupationHint,
+      goal: body.goal,
+      experience: body.experience,
     });
     res.json({
       script,
       prompt: promptForUi(script),
       speakingText: speakingText(script),
-      queue: peekQueue(userId, sit, mode),
+      queue: await peekQueue(userId, sit, mode, jobs.jobTitle || body.job, {
+        jobId: jobs.jobId,
+        jobSource: jobs.jobSource,
+        jobDuties: jobs.jobDuties || body.jobDuties,
+        occupationHint: jobs.occupationHint,
+        experience: body.experience,
+      }),
     });
   } catch (err) {
     console.error(err);
@@ -389,7 +483,22 @@ app.post(
     const question = String(req.body.question || "").trim();
     const scriptText = String(req.body.script || req.body.scriptText || "").trim();
     const scriptId = String(req.body.scriptId || "").trim() || null;
-    const job = String(req.body.job || prior.profile?.job || "");
+    const searchSource = parseJsonObject(req.body.searchSource);
+    const generationSource = String(req.body.generationSource || "").trim() || null;
+    // Only persist aihub:71592 when a real case was used
+    const corpusRaw = String(req.body.corpus || "").trim();
+    const corpus =
+      corpusRaw === "aihub:71592" && searchSource?.caseId ? corpusRaw : null;
+    const aihubCaseId =
+      corpus && String(req.body.aihubCaseId || searchSource?.caseId || "").trim()
+        ? String(req.body.aihubCaseId || searchSource.caseId).trim()
+        : null;
+    const jobs = resolveJobSelection({
+      jobId: req.body.jobId || prior.profile?.jobId,
+      jobTitle: req.body.jobTitle || req.body.job || prior.profile?.jobTitle || prior.profile?.job,
+      jobDuties: req.body.jobDuties || prior.profile?.jobDuties,
+    });
+    const job = jobs.jobTitle || String(req.body.job || prior.profile?.job || "");
     const goal = String(req.body.goal || prior.profile?.goal || "");
     const genderGroup =
       req.body.genderGroup === "male" || req.body.genderGroup === "female"
@@ -400,6 +509,11 @@ app.post(
       await upsertUser(userId, {
         age: String(req.body.age || "?"),
         job: job || "일반",
+        jobId: jobs.jobId,
+        jobTitle: jobs.jobTitle || job || "일반",
+        jobSource: jobs.jobSource,
+        jobDuties: jobs.jobDuties,
+        occupationHint: jobs.occupationHint,
         situation,
         practiceMode,
         goal,
@@ -519,6 +633,7 @@ app.post(
       profile: {
         age: prior.profile?.age || req.body.age || "?",
         job: job || "일반",
+        jobTitle: jobs.jobTitle || job || "일반",
         situation,
       },
       script: scriptText,
@@ -573,10 +688,18 @@ app.post(
       situation,
       practiceMode,
       job,
+      jobId: jobs.jobId,
+      jobTitle: jobs.jobTitle || job,
+      jobSource: jobs.jobSource,
+      jobDuties: jobs.jobDuties,
       goal,
       question,
       scriptText,
       scriptId,
+      searchSource,
+      generationSource,
+      corpus,
+      aihubCaseId,
       contentHash,
       wavPath: stages.wav.path || null,
       originalExt: path.extname(uploaded.path),
@@ -604,13 +727,19 @@ app.post(
       sttMode: stt.mode,
       coachMode: coach.mode,
       sttProvider: stt.provider || stages.stt.provider,
+      transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
     });
 
     // Next script (always available even if coach failed)
     let nextScript;
     try {
       nextScript = await nextSpoken(userId, situation, practiceMode, {
-        job,
+        job: jobs.jobTitle || job,
+        jobTitle: jobs.jobTitle || job,
+        jobId: jobs.jobId || prior.profile?.jobId,
+        jobSource: jobs.jobSource || prior.profile?.jobSource,
+        jobDuties: jobs.jobDuties || prior.profile?.jobDuties,
+        occupationHint: jobs.occupationHint || prior.profile?.occupationHint,
         goal,
         experience: prior.profile?.experience,
         recentScripts: [{ question, answer: scriptText }],
@@ -632,6 +761,10 @@ app.post(
         status: etri.status,
         reason: etri.reason,
         rawScore: etri.rawScore ?? null,
+        scale: etri.scale ?? null,
+        resultCode: etri.resultCode ?? null,
+        // Sentence-level vendor fields only — no invented phoneme map
+        returnObject: etri.returnObject ?? null,
       },
       impressionCompare,
       feedbackText: coach.feedbackText,
@@ -647,6 +780,8 @@ app.post(
       axes: saved.axes,
       habitSummary: saved.habitSummary || "",
       sttMode: stt.mode,
+      sttProvider: stt.provider || stages.stt.provider,
+      transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
       coachMode: coach.mode,
       stages: saved.take.stages,
       audio: {
@@ -760,6 +895,17 @@ function parseJsonArray(raw) {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+  }
+}
+
+function parseJsonObject(raw) {
+  if (!raw) return null;
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+  try {
+    const v = JSON.parse(String(raw));
+    return v && typeof v === "object" && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
   }
 }
 

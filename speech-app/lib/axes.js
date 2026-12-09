@@ -20,6 +20,21 @@ export const AXIS_LABELS = {
 };
 
 /**
+ * True when the take's transcript came from mock STT (no live provider).
+ * Mock text must not unlock axes or count as real user speech history evidence.
+ * @param {object} take
+ */
+export function isMockSttTake(take) {
+  if (!take) return false;
+  if (take.transcriptIsMock === true) return true;
+  if (take.sttProvider === "mock") return true;
+  if (take.sttMode === "fallback" && take.sttProvider !== "elevenlabs" && take.sttProvider !== "openai") {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Recompute unlock state from stored valid observations across takes.
  * @param {Array<object>} takes — history takes with observations / etri / impression
  */
@@ -36,6 +51,8 @@ export function computeAxes(takes = []) {
 
   for (const take of takes) {
     if (!take || take.status === "failed") continue;
+    // Mock / fallback STT must not unlock axes or count as real spoken evidence.
+    if (isMockSttTake(take)) continue;
     // Idempotency: same account + same file content hash should not double-count
     const fileKey = take.contentHash || take.sourceHash || take.id;
     const obs = take.observations || {};

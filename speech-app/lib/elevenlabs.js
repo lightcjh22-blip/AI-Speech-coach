@@ -137,28 +137,71 @@ export function normalizeScribeResponse(data) {
  * @returns {Promise<{ ok: boolean, path?: string, mode: string, reason?: string }>}
  */
 export async function synthesizeSpeech(text, outPath) {
-  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
-  if (!apiKey) {
-    return { ok: false, mode: "fallback", reason: "ELEVENLABS_API_KEY 없음" };
-  }
   if (!String(text || "").trim()) {
     return { ok: false, mode: "fallback", reason: "빈 텍스트" };
   }
 
-  const voiceId = process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
-  const modelId = process.env.ELEVENLABS_TTS_MODEL || "eleven_multilingual_v2";
+  const elevenKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (elevenKey) {
+    const voiceId = process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
+    const modelId = process.env.ELEVENLABS_TTS_MODEL || "eleven_multilingual_v2";
+    try {
+      const res = await fetch(`${TTS_URL}/${voiceId}`, {
+        method: "POST",
+        headers: {
+          "xi-api-key": elevenKey,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text: String(text).slice(0, 2500),
+          model_id: modelId,
+        }),
+      });
+      if (res.ok) {
+        const ab = await res.arrayBuffer();
+        await fs.writeFile(outPath, Buffer.from(ab));
+        return { ok: true, path: outPath, mode: "live", provider: "elevenlabs" };
+      }
+      const body = await res.text();
+      const elevenFail = `TTS ${res.status}: ${body.slice(0, 200)}`;
+      const openai = await synthesizeOpenAiSpeech(text, outPath);
+      if (openai.ok) return { ...openai, fallbackFrom: elevenFail };
+      return { ok: false, mode: "fallback", reason: elevenFail };
+    } catch (err) {
+      const openai = await synthesizeOpenAiSpeech(text, outPath);
+      if (openai.ok) return openai;
+      return { ok: false, mode: "fallback", reason: String(err.message || err) };
+    }
+  }
 
+  const openai = await synthesizeOpenAiSpeech(text, outPath);
+  if (openai.ok) return openai;
+  return { ok: false, mode: "fallback", reason: openai.reason || "TTS 키 없음" };
+}
+
+/**
+ * OpenAI TTS fallback (mp3). Used when ElevenLabs is missing or returns payment/plan errors.
+ * @param {string} text
+ * @param {string} outPath
+ */
+async function synthesizeOpenAiSpeech(text, outPath) {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    return { ok: false, mode: "fallback", reason: "OPENAI_API_KEY 없음 (TTS 폴백 불가)" };
+  }
   try {
-    const res = await fetch(`${TTS_URL}/${voiceId}`, {
+    const res = await fetch("https://api.openai.com/v1/audio/speech", {
       method: "POST",
       headers: {
-        "xi-api-key": apiKey,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        Accept: "audio/mpeg",
       },
       body: JSON.stringify({
-        text: String(text).slice(0, 2500),
-        model_id: modelId,
+        model: process.env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts",
+        voice: process.env.OPENAI_TTS_VOICE || "alloy",
+        input: String(text).slice(0, 2500),
+        response_format: "mp3",
       }),
     });
     if (!res.ok) {
@@ -166,12 +209,12 @@ export async function synthesizeSpeech(text, outPath) {
       return {
         ok: false,
         mode: "fallback",
-        reason: `TTS ${res.status}: ${body.slice(0, 200)}`,
+        reason: `OpenAI TTS ${res.status}: ${body.slice(0, 200)}`,
       };
     }
     const ab = await res.arrayBuffer();
     await fs.writeFile(outPath, Buffer.from(ab));
-    return { ok: true, path: outPath, mode: "live" };
+    return { ok: true, path: outPath, mode: "live", provider: "openai" };
   } catch (err) {
     return { ok: false, mode: "fallback", reason: String(err.message || err) };
   }

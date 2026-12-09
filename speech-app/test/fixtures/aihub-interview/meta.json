@@ -1,0 +1,10 @@
+{
+  "ready": true,
+  "corpus": "aihub:71592",
+  "valid": 1,
+  "read": 2,
+  "excluded": {
+    "empty_question": 1
+  },
+  "sampleCaseId": "ckmk_d_bm_f_n_fixture1"
+}
