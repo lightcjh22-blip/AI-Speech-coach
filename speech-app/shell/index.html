@@ -19,8 +19,8 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@900&text=말을결과로&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261211e" />
-    <link rel="stylesheet" href="./opening.css?v=20261211e" />
+    <link rel="stylesheet" href="./styles.css?v=20261211f" />
+    <link rel="stylesheet" href="./opening.css?v=20261211f" />
   </head>
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
@@ -28,9 +28,12 @@
     <section id="opening" class="opening" role="dialog" aria-label="앱 시작 화면" aria-modal="true">
       <div class="opening__bg" aria-hidden="true"></div>
       <button type="button" id="opening-skip" class="opening__skip">건너뛰기</button>
-      <div class="opening__stage">
+      <div class="opening__stage opening-stage">
         <div class="opening__line" aria-hidden="true"></div>
-        <svg id="opening-svg" class="opening__svg" viewBox="0 0 360 340" role="img" aria-label="음파에서 다섯 축 레이더로 바뀌는 시작 화면"></svg>
+        <div class="opening-stage__scene" id="opening-scene">
+          <img id="opening-key-visual" class="opening-stage__image" src="./images/key-visual.png" alt="" aria-hidden="true" />
+          <svg id="opening-svg" class="opening__svg" viewBox="0 0 1024 1024" role="img" aria-label="음파에서 다섯 축 레이더로 바뀌는 시작 화면"></svg>
+        </div>
         <div class="opening__word-wrap">
           <div id="opening-word" class="opening__word" aria-hidden="true">
             <span class="opening__glyph" data-glyph="말">말</span>
@@ -230,8 +233,8 @@
       </footer>
     </section>
 
-    <script src="./app.js?v=20261211e" defer></script>
-    <script src="./onboarding-steps.js?v=20261211e" defer></script>
-    <script src="./opening.js?v=20261211e" defer></script>
+    <script src="./app.js?v=20261211f" defer></script>
+    <script src="./onboarding-steps.js?v=20261211f" defer></script>
+    <script src="./opening.js?v=20261211f" defer></script>
   </body>
 </html>

@@ -17,6 +17,31 @@
     audioHandoffMs: 4700,
     reducedHoldMs: 1000,
     logoFontWaitMs: 1500,
+    kvDissolveAtMs: 3800,
+    kvDissolveMs: 400,
+    labelFadeMs: 150,
+    kvOpacityHidden: 0,
+    kvOpacityWave: 0.12,
+    kvOpacityPeak: 0.35,
+    kvOpacityFull: 1,
+    stageLiftScale: 0.55,
+    stageLiftY: -78,
+  };
+
+  /* Key visual geometry in the 1024 image. Outer vertices measured on the file. */
+  const KV = {
+    cx: 512,
+    cy: 399,
+    r: 138,
+    size: 1024,
+    innerScale: 0.6,
+    vertices: [
+      [512, 259],
+      [647, 355],
+      [591, 507],
+      [435, 505],
+      [376, 355],
+    ],
   };
 
   /* Syllable left edges in em, tuned for Noto Serif KR 900 so glyphs do not overlap. */
@@ -169,12 +194,44 @@
   opening.hidden = false;
   opening.classList.add("is-armed");
 
-  const probe = new Image();
-  probe.onload = () => {
-    opening.style.setProperty("--opening-key-visual", 'url("/images/key-visual.png")');
+  const keyImg = document.getElementById("opening-key-visual");
+  const scene = document.getElementById("opening-scene");
+  let keyReady = false;
+
+  function markKeyReady() {
+    if (!keyImg || keyImg.naturalWidth < 1) return;
+    keyReady = true;
     opening.classList.add("has-key-visual");
-  };
-  probe.src = "/images/key-visual.png";
+  }
+
+  function markKeyMissing() {
+    keyReady = false;
+    opening.classList.remove("has-key-visual");
+    if (keyImg) {
+      keyImg.hidden = true;
+      keyImg.style.opacity = "0";
+    }
+  }
+
+  if (keyImg) {
+    keyImg.addEventListener("error", markKeyMissing);
+    const prepareKey = () => {
+      if (!keyImg.naturalWidth) {
+        markKeyMissing();
+        return;
+      }
+      if (typeof keyImg.decode === "function") {
+        keyImg.decode().then(markKeyReady).catch(() => {
+          if (keyImg.naturalWidth > 0) markKeyReady();
+          else markKeyMissing();
+        });
+      } else {
+        markKeyReady();
+      }
+    };
+    if (keyImg.complete) prepareKey();
+    else keyImg.addEventListener("load", prepareKey, { once: true });
+  }
 
   if (snapAudio) {
     snapAudio.addEventListener("error", () => {
@@ -182,9 +239,9 @@
     });
   }
 
-  const cx = 180;
-  const cy = 150;
-  const radius = 78;
+  const cx = KV.cx;
+  const cy = KV.cy;
+  const radius = KV.r;
   const bars = [];
   let shape = null;
   let outline = null;
@@ -213,16 +270,16 @@
   function buildSvg() {
     if (!svg) return;
     const ns = "http://www.w3.org/2000/svg";
-    svg.setAttribute("viewBox", "0 0 360 340");
+    svg.setAttribute("viewBox", "0 0 1024 1024");
     svg.innerHTML = "";
 
     for (let i = 0; i < BAR_COUNT; i++) {
       const rect = document.createElementNS(ns, "rect");
       const axisIndex = AXIS_BARS.indexOf(i);
       rect.setAttribute("class", "opening__bar" + (axisIndex >= 0 ? " is-axis" : " is-spare"));
-      rect.setAttribute("width", "5");
-      rect.setAttribute("height", "36");
-      rect.setAttribute("rx", "2");
+      rect.setAttribute("width", "14");
+      rect.setAttribute("height", "100");
+      rect.setAttribute("rx", "6");
       rect.dataset.index = String(i);
       svg.appendChild(rect);
       bars.push(rect);
@@ -266,7 +323,8 @@
       dot.setAttribute("class", "opening__dot");
       dot.setAttribute("cx", String(x));
       dot.setAttribute("cy", String(y));
-      dot.setAttribute("r", "3.2");
+      dot.setAttribute("r", "9");
+      dot.dataset.axis = String(i);
       svg.appendChild(dot);
 
       const [lx, ly] = axisPoint(i, 1.28, radius);
@@ -278,14 +336,14 @@
       const text = AXIS_LABELS[id];
       if (text.length > 6) {
         const mid = Math.ceil(text.length / 2);
-        const splitAt = text.indexOf(" ") > 0 ? text.indexOf(" ") : mid;
+        const splitAt = text.indexOf("·") > 0 ? text.indexOf("·") + 1 : text.indexOf(" ") > 0 ? text.indexOf(" ") : mid;
         const t1 = document.createElementNS(ns, "tspan");
         t1.setAttribute("x", String(lx));
         t1.setAttribute("dy", "0");
         t1.textContent = text.slice(0, splitAt).trim();
         const t2 = document.createElementNS(ns, "tspan");
         t2.setAttribute("x", String(lx));
-        t2.setAttribute("dy", "11");
+        t2.setAttribute("dy", "32");
         t2.textContent = text.slice(splitAt).trim();
         label.appendChild(t1);
         label.appendChild(t2);
@@ -312,22 +370,22 @@
 
   function placeBars(mode, progress, level) {
     bars.forEach((bar, i) => {
-      const spread = 18 + (i * 324) / (BAR_COUNT - 1);
+      const spread = 96 + (i * 832) / (BAR_COUNT - 1);
       const wobble = 0.45 + 0.55 * Math.abs(Math.sin(i * 0.7 + level * 8));
-      const h = 8 + 42 * level * wobble;
+      const h = 22 + 118 * level * wobble;
       let x = spread;
-      let y = 168;
+      let y = cy + 86;
       let rot = 0;
-      let scaleY = h / 36;
+      let scaleY = h / 100;
 
       if (mode === "gather" || mode === "radar") {
         const t = mode === "radar" ? 1 : progress;
         const axisIndex = AXIS_BARS.indexOf(i);
         const angle = -Math.PI / 2 + (i * 2 * Math.PI) / BAR_COUNT;
-        let tx = cx + Math.cos(angle) * 46;
-        let ty = cy + Math.sin(angle) * 46;
+        let tx = cx + Math.cos(angle) * 128;
+        let ty = cy + Math.sin(angle) * 128;
         if (axisIndex >= 0) {
-          const dest = axisPoint(axisIndex, 1, radius);
+          const dest = KV.vertices[axisIndex] || axisPoint(axisIndex, 1, radius);
           tx = dest[0];
           ty = dest[1];
         }
@@ -342,7 +400,7 @@
       bar.dataset.level = String(level);
       bar.setAttribute(
         "transform",
-        "translate(" + x + " " + y + ") rotate(" + rot + ") scale(1 " + scaleY + ") translate(-2.5 -18)"
+        "translate(" + x + " " + y + ") rotate(" + rot + ") scale(1 " + scaleY + ") translate(-7 -50)"
       );
     });
   }
@@ -471,9 +529,70 @@
   }
 
   function liftRadar(progress) {
-    if (!svg) return;
+    if (!scene) return;
     const p = Math.max(0, Math.min(1, progress));
-    svg.style.transform = "translateY(" + (-36 * p) + "px) scale(" + (1 - 0.14 * p) + ")";
+    const scale = 1 + (OPENING_TIMING.stageLiftScale - 1) * p;
+    scene.style.transform = "translateY(" + (OPENING_TIMING.stageLiftY * p) + "px) scale(" + scale + ")";
+  }
+
+  function setKeyOpacity(value) {
+    if (!keyImg || !keyReady) return;
+    keyImg.style.opacity = String(value);
+  }
+
+  function keyOpacityAt(t, m) {
+    if (!keyReady) return OPENING_TIMING.kvOpacityHidden;
+    if (t < m.brightenEnd) return OPENING_TIMING.kvOpacityHidden;
+    if (t < OPENING_TIMING.wavePeakMs) {
+      const p = Math.max(0, Math.min(1, (t - m.brightenEnd) / Math.max(1, OPENING_TIMING.wavePeakMs - m.brightenEnd)));
+      return OPENING_TIMING.kvOpacityWave + (OPENING_TIMING.kvOpacityPeak - OPENING_TIMING.kvOpacityWave) * p;
+    }
+    if (t < m.waveEnd) {
+      const p = Math.max(0, Math.min(1, (t - OPENING_TIMING.wavePeakMs) / Math.max(1, m.waveEnd - OPENING_TIMING.wavePeakMs)));
+      return OPENING_TIMING.kvOpacityPeak + (OPENING_TIMING.kvOpacityWave - OPENING_TIMING.kvOpacityPeak) * p;
+    }
+    if (t < m.radarEnd - OPENING_TIMING.radarMs) return OPENING_TIMING.kvOpacityWave;
+    if (t < m.radarEnd) {
+      const p = Math.max(0, Math.min(1, (t - (m.radarEnd - OPENING_TIMING.radarMs)) / OPENING_TIMING.radarMs));
+      return OPENING_TIMING.kvOpacityWave + (OPENING_TIMING.kvOpacityFull - OPENING_TIMING.kvOpacityWave) * p;
+    }
+    return OPENING_TIMING.kvOpacityFull;
+  }
+
+  function dissolveProgress(t) {
+    if (!keyReady) return 0;
+    return Math.max(0, Math.min(1, (t - OPENING_TIMING.kvDissolveAtMs) / OPENING_TIMING.kvDissolveMs));
+  }
+
+  function applyDissolve(t, labelFade) {
+    const d = dissolveProgress(t);
+    const lineOpacity = keyReady ? 1 - d : 1;
+    svg.querySelectorAll(".opening__spoke, .opening__grid, .opening__shape").forEach((el) => {
+      el.style.opacity = String(lineOpacity * Number(el.dataset.baseOpacity || el.style.opacity || 1));
+    });
+    if (d > 0) {
+      svg.querySelectorAll(".opening__dot").forEach((dot) => {
+        const i = Number(dot.dataset.axis || 0);
+        const from = axisPoint(i, TARGET[i], radius);
+        const to = axisPoint(i, KV.innerScale, radius);
+        const x = from[0] + (to[0] - from[0]) * d;
+        const y = from[1] + (to[1] - from[1]) * d;
+        dot.setAttribute("cx", String(x));
+        dot.setAttribute("cy", String(y));
+        if (keyReady) dot.style.opacity = String(1 - d);
+      });
+    }
+    if (labelFade != null) {
+      svg.querySelectorAll(".opening__label").forEach((el) => {
+        el.style.opacity = String(labelFade);
+      });
+    } else if (keyReady && d > 0) {
+      svg.querySelectorAll(".opening__label").forEach((el) => {
+        el.style.opacity = "1";
+      });
+    }
+    opening.dataset.kvOpacity = keyImg ? String(keyImg.style.opacity || "0") : "0";
+    opening.dataset.dissolve = String(d);
   }
 
   buildSvg();
@@ -547,6 +666,7 @@
       bars.forEach((bar) => {
         bar.style.opacity = "0";
       });
+      setKeyOpacity(OPENING_TIMING.kvOpacityHidden);
     } else if (t < m.waveEnd) {
       setPhase("is-wave");
       const level = waveLevel(t);
@@ -556,10 +676,12 @@
       placeBars("wave", 0, level);
       lastHeights = bars.map((bar) => Number(bar.dataset.level || 0));
       opening.dataset.waveLevel = String(level);
+      setKeyOpacity(keyOpacityAt(t, m));
     } else if (t < m.gatherEnd) {
       setPhase("is-gather");
       const p = (t - m.waveEnd) / OPENING_TIMING.gatherMs;
       placeBars("gather", p, 0.48);
+      setKeyOpacity(keyOpacityAt(t, m));
     } else if (t < m.radarEnd) {
       setPhase("is-radar");
       placeBars("radar", 1, 0.48);
@@ -567,33 +689,48 @@
         if (!bar.classList.contains("is-axis")) bar.style.opacity = "0";
       });
       drawRadar(Math.min(1, (t - m.gatherEnd) / OPENING_TIMING.radarMs));
+      applyDissolve(t);
       liftRadar(0);
+      setKeyOpacity(keyOpacityAt(t, m));
     } else if (t < m.liftEnd) {
       setPhase("is-lift");
       placeBars("radar", 1, 0.48);
       drawRadar(1);
-      liftRadar((t - m.radarEnd) / OPENING_TIMING.liftMs);
+      const sinceLift = t - m.radarEnd;
+      const labelFade = sinceLift < OPENING_TIMING.labelFadeMs ? 1 - sinceLift / OPENING_TIMING.labelFadeMs : 0;
+      applyDissolve(t, labelFade);
+      const liftP = sinceLift < OPENING_TIMING.labelFadeMs ? 0 : (sinceLift - OPENING_TIMING.labelFadeMs) / Math.max(1, OPENING_TIMING.liftMs - OPENING_TIMING.labelFadeMs);
+      liftRadar(liftP);
+      setKeyOpacity(keyOpacityAt(t, m));
       renderWord(t, m);
     } else if (t < m.joinEnd) {
       setPhase("is-join");
       drawRadar(1);
+      applyDissolve(t, 0);
       liftRadar(1);
+      setKeyOpacity(keyOpacityAt(t, m));
       renderWord(t, m);
     } else if (t < m.snapEnd) {
       setPhase("is-snap");
       drawRadar(1);
+      applyDissolve(t, 0);
       liftRadar(1);
+      setKeyOpacity(keyOpacityAt(t, m));
       renderWord(t, m);
       playSnap();
     } else if (t < m.sloganEnd) {
       setPhase("is-slogan");
       drawRadar(1);
+      applyDissolve(t, 0);
       liftRadar(1);
+      setKeyOpacity(keyOpacityAt(t, m));
       renderWord(t, m);
     } else if (t < m.fadeEnd) {
       setPhase("is-slogan");
       drawRadar(1);
+      applyDissolve(t, 0);
       liftRadar(1);
+      setKeyOpacity(keyOpacityAt(t, m));
       renderWord(m.sloganEnd, m);
       const fadeP = (t - m.sloganEnd) / OPENING_TIMING.fadeMs;
       opening.style.opacity = String(1 - fadeP);
@@ -620,7 +757,15 @@
     opening.classList.remove("is-armed");
     placeBars("radar", 1, 0.48);
     drawRadar(1);
+    const m = marks();
+    applyDissolve(m.radarEnd, 0);
+    if (!keyReady) {
+      svg.querySelectorAll(".opening__spoke, .opening__grid, .opening__shape, .opening__dot, .opening__label").forEach((el) => {
+        el.style.opacity = "1";
+      });
+    }
     liftRadar(1);
+    setKeyOpacity(keyReady ? OPENING_TIMING.kvOpacityFull : OPENING_TIMING.kvOpacityHidden);
     bars.forEach((bar) => {
       bar.style.opacity = "0";
     });
@@ -738,6 +883,7 @@
 
   window.SpeechOpeningTiming = OPENING_TIMING;
   window.SpeechOpeningGlyphs = OPENING_GLYPHS;
+  window.SpeechOpeningKV = KV;
   void lastHeights;
   void outline;
 })();

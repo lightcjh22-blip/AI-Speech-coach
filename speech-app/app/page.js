@@ -18,15 +18,24 @@ export default function HomePage() {
         <button type="button" id="opening-skip" className="opening__skip">
           건너뛰기
         </button>
-        <div className="opening__stage">
+        <div className="opening__stage opening-stage">
           <div className="opening__line" aria-hidden="true" />
-          <svg
-            id="opening-svg"
-            className="opening__svg"
-            viewBox="0 0 360 340"
-            role="img"
-            aria-label="음파에서 다섯 축 레이더로 바뀌는 시작 화면"
-          />
+          <div className="opening-stage__scene" id="opening-scene">
+            <img
+              id="opening-key-visual"
+              className="opening-stage__image"
+              src="/images/key-visual.png"
+              alt=""
+              aria-hidden="true"
+            />
+            <svg
+              id="opening-svg"
+              className="opening__svg"
+              viewBox="0 0 1024 1024"
+              role="img"
+              aria-label="음파에서 다섯 축 레이더로 바뀌는 시작 화면"
+            />
+          </div>
           <div className="opening__word-wrap">
             <div id="opening-word" className="opening__word" aria-hidden="true">
               <span className="opening__glyph" data-glyph="말">말</span>
