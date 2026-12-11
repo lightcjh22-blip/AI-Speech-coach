@@ -1,4 +1,4 @@
-# 취업 준비 스피치? 집에서 공짜로!
+<img width="492" height="817" alt="image" src="https://github.com/user-attachments/assets/2e222752-b01d-425c-8264-f4de69fbb3b0" /># 취업 준비 스피치? 집에서 공짜로!
 
 가천대학교 한국어문학과 · AI 실무 · 팀: 2조 · 최지현
 
