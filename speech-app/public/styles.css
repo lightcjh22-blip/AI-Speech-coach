@@ -19,6 +19,9 @@
   --radius: 18px;
   --font-brand: "Black Han Sans", "Apple SD Gothic Neo", sans-serif;
   --font-ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", sans-serif;
+  --font-display: "SM순명조", "Noto Serif KR", "Nanum Myeongjo", "Batang", serif;
+  --display-font-weight: 400;
+  --display-font-stroke: 0;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --header-h: 64px;
   --composer-h: 112px;
@@ -142,10 +145,12 @@ body {
 
 .hero__brand {
   margin: 0;
-  font-family: var(--font-brand);
-  font-size: clamp(2.15rem, 9vw, 2.85rem);
-  font-weight: 400;
-  line-height: 1.22;
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 9.2vw, 2.95rem);
+  font-weight: var(--display-font-weight, 400);
+  font-synthesis-weight: none;
+  -webkit-text-stroke: var(--display-font-stroke, 0);
+  line-height: 1.28;
   letter-spacing: -0.02em;
   color: var(--brand);
   text-wrap: balance;
@@ -420,9 +425,12 @@ body {
 
 .chat-header__brand {
   margin: 0;
-  font-family: var(--font-brand);
-  font-size: clamp(1.05rem, 4.2vw, 1.25rem);
-  line-height: 1.3;
+  font-family: var(--font-display);
+  font-weight: var(--display-font-weight, 400);
+  font-synthesis-weight: none;
+  -webkit-text-stroke: var(--display-font-stroke, 0);
+  font-size: clamp(1.08rem, 4.3vw, 1.28rem);
+  line-height: 1.35;
   color: var(--brand);
   letter-spacing: -0.01em;
 }
@@ -829,10 +837,12 @@ body {
 
 .onboarding-step__title {
   margin: 0;
-  font-family: var(--font-brand);
-  font-size: clamp(1.45rem, 6.4vw, 1.85rem);
-  font-weight: 400;
-  line-height: 1.3;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 6.6vw, 1.92rem);
+  font-weight: var(--display-font-weight, 400);
+  font-synthesis-weight: none;
+  -webkit-text-stroke: var(--display-font-stroke, 0);
+  line-height: 1.36;
   letter-spacing: -0.02em;
   color: var(--brand);
   outline: none;
@@ -885,4 +895,12 @@ body {
     transition: none;
     transform: none;
   }
+}
+
+@font-face {
+  font-family: "SM순명조";
+  src: url("/fonts/SMSUMyungJoStd.otf?v=20261211g") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
