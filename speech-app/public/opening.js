@@ -16,6 +16,17 @@
     fadeMs: 400,
     audioHandoffMs: 4700,
     reducedHoldMs: 1000,
+    logoFontWaitMs: 1500,
+  };
+
+  /* Syllable left edges in em, tuned for Noto Serif KR 900 so glyphs do not overlap. */
+  const OPENING_GLYPHS = {
+    start: { 말: 0, 을: 1.08, 결: 2.36, 과: 3.44, 로: 4.52 },
+    end: { 말: 0.58, 결Gap: 0.18, snapGap: 0.04 },
+    phraseCenter: 2.75,
+    approach: 0.58,
+    gapRemain: 0.18,
+    snapGap: 0.04,
   };
 
   const SESSION_KEY = "speechOpeningSeen";
@@ -30,8 +41,8 @@
   const TARGET = [0.8, 0.65, 0.9, 0.7, 0.85];
   const BAR_COUNT = 24;
   const AXIS_BARS = [2, 7, 11, 16, 21];
-  const GLYPH_START = { 말: 0, 을: 1, 결: 2.5, 과: 3.5, 로: 4.5 };
-  const PHRASE_CENTER = 2.75;
+  const GLYPH_START = OPENING_GLYPHS.start;
+  const PHRASE_CENTER = OPENING_GLYPHS.phraseCenter;
 
   const opening = document.getElementById("opening");
   if (!opening) return;
@@ -400,10 +411,10 @@
     word.classList.toggle("is-glow", t >= m.joinEnd && t < m.joinEnd + 220);
 
     const malW = glyphWidthEm(glyphs.말);
-    const gapRemain = 0.16;
-    const malApproach = 0.62;
+    const gapRemain = OPENING_GLYPHS.end.결Gap;
+    const malApproach = OPENING_GLYPHS.end.말;
     const gyeolApproach = malApproach + malW + gapRemain;
-    const gyeolSnap = malApproach + malW + 0.02;
+    const gyeolSnap = malApproach + malW + OPENING_GLYPHS.end.snapGap;
 
     let malLeft = GLYPH_START.말;
     let gyeolLeft = GLYPH_START.결;
@@ -451,6 +462,7 @@
     if (glyphs.을) placeGlyph(glyphs.을, shifted(GLYPH_START.을), { scaleX: Math.max(0.001, eulScale), opacity: eulOpacity });
     if (glyphs.과) placeGlyph(glyphs.과, shifted(GLYPH_START.과), { opacity: tailOpacity });
     if (glyphs.로) placeGlyph(glyphs.로, shifted(GLYPH_START.로), { opacity: tailOpacity });
+    word.dataset.glyphStart = JSON.stringify(GLYPH_START);
 
     if (slogan) {
       const sloganP = t < m.snapEnd ? 0 : Math.max(0, Math.min(1, (t - m.snapEnd) / 400));
@@ -617,11 +629,27 @@
     window.setTimeout(() => finishOpening(), OPENING_TIMING.reducedHoldMs);
   }
 
+  function preloadLogoFont() {
+    if (!document.fonts || typeof document.fonts.load !== "function") {
+      return Promise.resolve();
+    }
+    return document.fonts.load('900 1em "Noto Serif KR"', "말을결과로").catch(() => {});
+  }
+
+  function waitForLogoFont() {
+    const loading = preloadLogoFont();
+    const limit = new Promise((resolve) => {
+      window.setTimeout(resolve, OPENING_TIMING.logoFontWaitMs);
+    });
+    return Promise.race([loading, limit]).catch(() => {});
+  }
+
+  const logoFontReady = preloadLogoFont();
+
   async function begin() {
     if (opening.dataset.started === "1") return;
     opening.dataset.started = "1";
     if (startBtn) startBtn.hidden = true;
-
     if (reduceMotion) {
       if (audio) {
         try {
@@ -631,11 +659,14 @@
           /* missing audio stays silent */
         }
       }
+      await waitForLogoFont();
+      void logoFontReady;
       showStaticThenLeave();
       return;
     }
 
     let playing = false;
+    let playPromise = null;
     if (audio) {
       try {
         audio.currentTime = 0;
@@ -643,11 +674,29 @@
         /* ignore */
       }
       try {
-        const playResult = audio.play();
-        if (playResult && typeof playResult.then === "function") {
-          await playResult;
+        playPromise = audio.play();
+      } catch {
+        playPromise = null;
+        playing = false;
+      }
+    }
+
+    await waitForLogoFont();
+    void logoFontReady;
+
+    if (audio && playPromise) {
+      try {
+        if (playPromise && typeof playPromise.then === "function") {
+          await playPromise;
         }
         playing = !audio.error;
+        if (playing) {
+          try {
+            audio.currentTime = 0;
+          } catch {
+            /* ignore */
+          }
+        }
       } catch {
         playing = false;
       }
@@ -688,6 +737,7 @@
   });
 
   window.SpeechOpeningTiming = OPENING_TIMING;
+  window.SpeechOpeningGlyphs = OPENING_GLYPHS;
   void lastHeights;
   void outline;
 })();

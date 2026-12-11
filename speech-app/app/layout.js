@@ -3,10 +3,19 @@ import Script from "next/script";
 export const metadata = {
   title: "취업 준비 스피치? 집에서 공짜로!",
   description: "면접·현장 한국어 스피치 코칭 — 녹음, 구간 듣기, 축 해금.",
-  icons: { icon: "/favicon.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/images/key-visual.png", type: "image/png" },
+    ],
+    apple: "/images/key-visual.png",
+  },
+  openGraph: {
+    images: [{ url: "/images/key-visual.png", width: 1024, height: 1024 }],
+  },
 };
 
-const ASSET_VERSION = "20261211d";
+const ASSET_VERSION = "20261211e";
 
 export default function RootLayout({ children }) {
   return (
@@ -20,6 +29,10 @@ export default function RootLayout({ children }) {
         />
         <link
           href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@900&text=말을결과로&display=swap"
           rel="stylesheet"
         />
         <link rel="stylesheet" href={`/styles.css?v=${ASSET_VERSION}`} />
