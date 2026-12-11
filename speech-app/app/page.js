@@ -74,18 +74,6 @@ export default function HomePage() {
             />
           </label>
 
-          <label className="field" id="access-code-wrap" hidden>
-            <span className="field__label">연습 접속 코드</span>
-            <input
-              id="access-code"
-              name="accessCode"
-              type="password"
-              autoComplete="off"
-              maxLength={64}
-              placeholder="운영자가 안내한 코드"
-            />
-          </label>
-
           <fieldset className="field field--situation">
             <legend className="field__label">어떤 직무에 지원하시나요?</legend>
             <label className="field">
@@ -99,19 +87,8 @@ export default function HomePage() {
                 required
               />
             </label>
-            <p className="field__hint">
-              기존처럼 직무명을 직접 적습니다. 아래는 선택 제안일 뿐입니다.
-            </p>
-            <div
-              id="job-options"
-              className="situation-options situation-options--wrap"
-              role="group"
-              aria-label="희망 직무 제안"
-            >
-              {/* Product suggestions filled by /api/occupations */}
-            </div>
             <div id="corpus-hint-wrap" className="field" hidden>
-              <span className="field__label">검색 대분류 힌트 (선택 · 말뭉치 코드)</span>
+              <span className="field__label">직군 대분류</span>
               <div
                 id="corpus-hint-options"
                 className="situation-options situation-options--wrap"

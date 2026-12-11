@@ -234,53 +234,25 @@
     if (jobIdHidden) jobIdHidden.value = "custom";
     const hint = profileForm.querySelector('input[name="corpusHint"]:checked');
     if (hintHidden) hintHidden.value = hint && hint.value !== "" ? hint.value : "";
-    // Suggestion chips only fill the free-text field — never replace identity with corpus code
+    // Free-text job title stays the identity — corpus hint never replaces it
     return jobInput?.value.trim() || "";
   }
 
   async function loadOccupations() {
-    const host = document.getElementById("job-options");
     const hintHost = document.getElementById("corpus-hint-options");
-    let product = [];
     let corpusHints = [];
     try {
       const res = await fetch("/api/occupations", fetchOpts);
       if (res.ok) {
         const data = await res.json();
-        product = data.productHopeJobs || data.occupations || [];
         corpusHints = data.corpusSearchHints || [];
       }
     } catch {
       /* offline seed */
     }
-    if (!product.length) {
-      product = [
-        { id: "product:고객응대", label: "고객응대" },
-        { id: "product:서비스", label: "서비스" },
-        { id: "product:연구직", label: "연구직" },
-        { id: "product:서비스직", label: "서비스직" },
-        { id: "product:기획", label: "기획" },
-      ];
-    }
-    if (host) {
-      host.innerHTML = product
-        .map(
-          (o) => `<button type="button" class="chip chip--suggest" data-job-suggest="${escapeHtml(
-            o.label
-          )}"><span>${escapeHtml(o.label)}</span></button>`
-        )
-        .join("");
-      host.querySelectorAll("[data-job-suggest]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const jobInput = document.getElementById("job");
-          if (jobInput) jobInput.value = btn.getAttribute("data-job-suggest") || "";
-          syncJobHiddenFields();
-        });
-      });
-    }
     if (hintHost) {
       hintHost.innerHTML =
-        `<label class="chip"><input type="radio" name="corpusHint" value="" checked /><span>힌트 없음</span></label>` +
+        `<label class="chip"><input type="radio" name="corpusHint" value="" checked /><span>선택 안함</span></label>` +
         corpusHints
           .map(
             (o) => `<label class="chip">
@@ -967,7 +939,7 @@
       setStatus("희망 직무를 직접 입력해 주세요.");
       return;
     }
-    const accessCode = document.getElementById("access-code")?.value.trim() || "";
+    const accessCode = document.getElementById("access-code")?.value?.trim() || "";
     profile = {
       age,
       job: jobTitle,
@@ -1007,7 +979,7 @@
     .then((r) => r.json())
     .then((d) => {
       const wrap = document.getElementById("access-code-wrap");
-      if (wrap && d.accessCodeRequired) wrap.hidden = false;
+      if (wrap && d?.accessCodeRequired) wrap.hidden = false;
       if (d.providers) setModeBadge(d.providers);
     })
     .catch(() => {});
