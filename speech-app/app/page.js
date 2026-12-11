@@ -8,6 +8,47 @@ export default function HomePage() {
       <div className="atmosphere" aria-hidden="true" />
 
       <section
+        id="opening"
+        className="opening"
+        role="dialog"
+        aria-label="앱 시작 화면"
+        aria-modal="true"
+      >
+        <div className="opening__bg" aria-hidden="true" />
+        <button type="button" id="opening-skip" className="opening__skip">
+          건너뛰기
+        </button>
+        <div className="opening__stage">
+          <div className="opening__line" aria-hidden="true" />
+          <svg
+            id="opening-svg"
+            className="opening__svg"
+            viewBox="0 0 360 340"
+            role="img"
+            aria-label="음파에서 다섯 축 레이더로 바뀌는 시작 화면"
+          />
+          <div className="opening__word-wrap">
+            <div id="opening-word" className="opening__word" aria-hidden="true">
+              <span className="opening__glyph" data-glyph="말">말</span>
+              <span className="opening__glyph" data-glyph="을">을</span>
+              <span className="opening__glyph" data-glyph="결">결</span>
+              <span className="opening__glyph" data-glyph="과">과</span>
+              <span className="opening__glyph" data-glyph="로">로</span>
+            </div>
+            <p id="opening-slogan" className="opening__slogan">
+              집에서 하는 취준 스피치
+            </p>
+            <p className="sr-only">말결 집에서 하는 취준 스피치</p>
+          </div>
+          <button type="button" id="opening-start" className="opening__start">
+            탭하여 시작
+          </button>
+        </div>
+        <audio id="opening-audio" src="/audio/opening.mp3" preload="auto" />
+        <audio id="opening-snap" src="/audio/snap.mp3" preload="auto" />
+      </section>
+
+      <section
         id="onboarding"
         className="screen screen--onboarding"
         aria-labelledby="brand-title"
@@ -23,177 +64,223 @@ export default function HomePage() {
         </header>
 
         <form id="profile-form" className="profile-form" autoComplete="on">
-          <fieldset className="field field--situation">
-            <legend className="field__label">상황</legend>
-            <div className="situation-options" role="radiogroup" aria-label="상황">
-              <label className="chip chip--lg">
-                <input type="radio" name="situation" value="면접" defaultChecked />
-                <span>면접</span>
-              </label>
-              <label className="chip chip--lg">
-                <input type="radio" name="situation" value="현장" />
-                <span>현장</span>
+          <div className="onboarding-steps__bar">
+            <button
+              type="button"
+              id="onboarding-back"
+              className="btn btn--ghost onboarding-steps__back"
+              hidden
+            >
+              이전
+            </button>
+            <ol className="onboarding-steps__dots" aria-label="진행">
+              <li data-step-dot="" aria-current="step" />
+              <li data-step-dot="" />
+              <li data-step-dot="" />
+            </ol>
+            <p id="onboarding-step-count" className="onboarding-steps__count">
+              1/3
+            </p>
+          </div>
+          <p id="onboarding-step-live" className="sr-only" aria-live="polite" />
+
+          <div className="onboarding-steps__viewport">
+            <div className="onboarding-step" data-onboarding-step="1">
+              <h2 className="onboarding-step__title" tabIndex={-1}>
+                어떤 상황을 준비하고 싶나요?
+              </h2>
+              <fieldset className="field field--situation">
+                <legend className="field__label">상황</legend>
+                <div className="situation-options" role="radiogroup" aria-label="상황">
+                  <label className="chip chip--lg">
+                    <input type="radio" name="situation" value="면접" defaultChecked />
+                    <span>면접</span>
+                  </label>
+                  <label className="chip chip--lg">
+                    <input type="radio" name="situation" value="현장" />
+                    <span>현장</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div id="interview-mode-wrap" className="field field--situation">
+                <span className="field__label">면접 연습 방식</span>
+                <div
+                  className="situation-options"
+                  role="radiogroup"
+                  aria-label="면접 모드"
+                >
+                  <label className="chip">
+                    <input
+                      type="radio"
+                      name="practiceMode"
+                      value="read"
+                      defaultChecked
+                    />
+                    <span>예시 답변 읽기</span>
+                  </label>
+                  <label className="chip">
+                    <input type="radio" name="practiceMode" value="free" />
+                    <span>내 말로 답하기</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="onboarding-step" data-onboarding-step="2" hidden>
+              <h2 className="onboarding-step__title" tabIndex={-1}>
+                나이
+              </h2>
+              <label className="field">
+                <span className="field__label">나이</span>
+                <input
+                  id="age"
+                  name="age"
+                  type="number"
+                  min={16}
+                  max={80}
+                  inputMode="numeric"
+                  placeholder="예: 24"
+                  required
+                />
               </label>
             </div>
-          </fieldset>
 
-          <div id="interview-mode-wrap" className="field field--situation">
-            <span className="field__label">면접 연습 방식</span>
-            <div
-              className="situation-options"
-              role="radiogroup"
-              aria-label="면접 모드"
-            >
-              <label className="chip">
+            <div className="onboarding-step" data-onboarding-step="3" hidden>
+              <h2 className="onboarding-step__title" tabIndex={-1}>
+                어떤 직무에 지원하시나요?
+              </h2>
+              <fieldset className="field field--situation">
+                <legend className="field__label">어떤 직무에 지원하시나요?</legend>
+                <label className="field">
+                  <span className="field__label">희망 직무 (직접 입력)</span>
+                  <input
+                    id="job"
+                    name="job"
+                    type="text"
+                    maxLength={80}
+                    placeholder="예: 고객응대, 서비스, 연구직, 기획"
+                    required
+                  />
+                </label>
+                <div id="corpus-hint-wrap" className="field" hidden>
+                  <span className="field__label">직군 대분류</span>
+                  <div
+                    id="corpus-hint-options"
+                    className="situation-options situation-options--wrap"
+                    role="radiogroup"
+                    aria-label="AI Hub 검색 힌트"
+                  />
+                </div>
+                <input type="hidden" id="job-id" name="jobId" value="custom" />
+                <input type="hidden" id="occupation-hint" name="occupationHint" value="" />
+              </fieldset>
+
+              <label className="field" id="job-duties-wrap">
+                <span className="field__label">
+                  주로 어떤 일을 하는 직무인가요? (선택)
+                </span>
                 <input
-                  type="radio"
-                  name="practiceMode"
-                  value="read"
-                  defaultChecked
+                  id="job-duties"
+                  name="jobDuties"
+                  type="text"
+                  maxLength={300}
+                  placeholder="모호할 때 업무 단서를 적어 주세요"
                 />
-                <span>예시 답변 읽기</span>
               </label>
-              <label className="chip">
-                <input type="radio" name="practiceMode" value="free" />
-                <span>내 말로 답하기</span>
+
+              <label className="field">
+                <span className="field__label">목표 인상 (선택)</span>
+                <input
+                  id="goal"
+                  name="goal"
+                  type="text"
+                  maxLength={80}
+                  placeholder="예: 차분하고 신뢰감 있게"
+                />
               </label>
+
+              <label className="field">
+                <span className="field__label">관련 경험 (선택)</span>
+                <textarea
+                  id="experience"
+                  name="experience"
+                  maxLength={500}
+                  rows={2}
+                  placeholder="사실만 적어 주세요. 없는 경력·수치는 만들지 않습니다."
+                />
+              </label>
+
+              <fieldset className="field field--situation">
+                <legend className="field__label">
+                  모음 참조표 집단 (선택 · 음성으로 추정하지 않음)
+                </legend>
+                <div
+                  className="situation-options"
+                  role="radiogroup"
+                  aria-label="참조표 집단"
+                >
+                  <label className="chip">
+                    <input
+                      type="radio"
+                      name="genderGroup"
+                      value=""
+                      defaultChecked
+                    />
+                    <span>선택 안 함</span>
+                  </label>
+                  <label className="chip">
+                    <input type="radio" name="genderGroup" value="male" />
+                    <span>남성 표</span>
+                  </label>
+                  <label className="chip">
+                    <input type="radio" name="genderGroup" value="female" />
+                    <span>여성 표</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <aside className="privacy-note" aria-label="개인정보·데이터 안내">
+                <p className="privacy-note__title">연습 데이터 안내</p>
+                <ul className="privacy-note__list">
+                  <li>
+                    녹음·전사·대본·나이/직군 등 연습 프로필이 이 앱 서버에
+                    저장됩니다.
+                  </li>
+                  <li>
+                    STT·TTS·코칭을 위해 ElevenLabs·OpenAI 등 외부 API로 음성이
+                    전송될 수 있습니다. 키가 없으면 모의/폴백으로 동작합니다.
+                  </li>
+                  <li>
+                    운영자가 음향 워커를 켠 경우, 모음·피치 측정을 위해 녹음
+                    WAV가 별도 분석 워커로 전송될 수 있습니다(전사·대본 본문은
+                    보내지 않음).
+                  </li>
+                  <li>
+                    낭독 연습 시 ETRI 공식 발음평가(epretx HTTP)로 대본·음성이
+                    전송될 수 있습니다. 불가하면 발음평가만 보류됩니다.
+                  </li>
+                  <li>
+                    인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지
+                    않도록 설계되어 있습니다.
+                  </li>
+                </ul>
+              </aside>
             </div>
           </div>
 
-          <label className="field">
-            <span className="field__label">나이</span>
-            <input
-              id="age"
-              name="age"
-              type="number"
-              min={16}
-              max={80}
-              inputMode="numeric"
-              placeholder="예: 24"
-              required
-            />
-          </label>
-
-          <fieldset className="field field--situation">
-            <legend className="field__label">어떤 직무에 지원하시나요?</legend>
-            <label className="field">
-              <span className="field__label">희망 직무 (직접 입력)</span>
-              <input
-                id="job"
-                name="job"
-                type="text"
-                maxLength={80}
-                placeholder="예: 고객응대, 서비스, 연구직, 기획"
-                required
-              />
-            </label>
-            <div id="corpus-hint-wrap" className="field" hidden>
-              <span className="field__label">직군 대분류</span>
-              <div
-                id="corpus-hint-options"
-                className="situation-options situation-options--wrap"
-                role="radiogroup"
-                aria-label="AI Hub 검색 힌트"
-              />
-            </div>
-            <input type="hidden" id="job-id" name="jobId" value="custom" />
-            <input type="hidden" id="occupation-hint" name="occupationHint" value="" />
-          </fieldset>
-
-          <label className="field" id="job-duties-wrap">
-            <span className="field__label">
-              주로 어떤 일을 하는 직무인가요? (선택)
-            </span>
-            <input
-              id="job-duties"
-              name="jobDuties"
-              type="text"
-              maxLength={300}
-              placeholder="모호할 때 업무 단서를 적어 주세요"
-            />
-          </label>
-
-          <label className="field">
-            <span className="field__label">목표 인상 (선택)</span>
-            <input
-              id="goal"
-              name="goal"
-              type="text"
-              maxLength={80}
-              placeholder="예: 차분하고 신뢰감 있게"
-            />
-          </label>
-
-          <label className="field">
-            <span className="field__label">관련 경험 (선택)</span>
-            <textarea
-              id="experience"
-              name="experience"
-              maxLength={500}
-              rows={2}
-              placeholder="사실만 적어 주세요. 없는 경력·수치는 만들지 않습니다."
-            />
-          </label>
-
-          <fieldset className="field field--situation">
-            <legend className="field__label">
-              모음 참조표 집단 (선택 · 음성으로 추정하지 않음)
-            </legend>
-            <div
-              className="situation-options"
-              role="radiogroup"
-              aria-label="참조표 집단"
+          <div className="onboarding-steps__footer">
+            <button
+              type="button"
+              id="onboarding-next"
+              className="btn btn--primary btn--block"
             >
-              <label className="chip">
-                <input
-                  type="radio"
-                  name="genderGroup"
-                  value=""
-                  defaultChecked
-                />
-                <span>선택 안 함</span>
-              </label>
-              <label className="chip">
-                <input type="radio" name="genderGroup" value="male" />
-                <span>남성 표</span>
-              </label>
-              <label className="chip">
-                <input type="radio" name="genderGroup" value="female" />
-                <span>여성 표</span>
-              </label>
-            </div>
-          </fieldset>
-
-          <aside className="privacy-note" aria-label="개인정보·데이터 안내">
-            <p className="privacy-note__title">연습 데이터 안내</p>
-            <ul className="privacy-note__list">
-              <li>
-                녹음·전사·대본·나이/직군 등 연습 프로필이 이 앱 서버에
-                저장됩니다.
-              </li>
-              <li>
-                STT·TTS·코칭을 위해 ElevenLabs·OpenAI 등 외부 API로 음성이
-                전송될 수 있습니다. 키가 없으면 모의/폴백으로 동작합니다.
-              </li>
-              <li>
-                운영자가 음향 워커를 켠 경우, 모음·피치 측정을 위해 녹음
-                WAV가 별도 분석 워커로 전송될 수 있습니다(전사·대본 본문은
-                보내지 않음).
-              </li>
-              <li>
-                낭독 연습 시 ETRI 공식 발음평가(epretx HTTP)로 대본·음성이
-                전송될 수 있습니다. 불가하면 발음평가만 보류됩니다.
-              </li>
-              <li>
-                인증 키·원본 음성·개인 답변 전문은 일반 운영 로그에 남기지
-                않도록 설계되어 있습니다.
-              </li>
-            </ul>
-          </aside>
-
-          <button type="submit" className="btn btn--primary btn--block">
-            연습 시작
-          </button>
+              다음
+            </button>
+            <button type="submit" className="btn btn--primary btn--block" hidden>
+              시작하기
+            </button>
+          </div>
         </form>
       </section>
 

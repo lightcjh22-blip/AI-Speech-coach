@@ -6,7 +6,7 @@ export const metadata = {
   icons: { icon: "/favicon.svg" },
 };
 
-const ASSET_VERSION = "20261211a";
+const ASSET_VERSION = "20261211d";
 
 export default function RootLayout({ children }) {
   return (
@@ -23,10 +23,13 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
         <link rel="stylesheet" href={`/styles.css?v=${ASSET_VERSION}`} />
+        <link rel="stylesheet" href={`/opening.css?v=${ASSET_VERSION}`} />
       </head>
       <body>
         {children}
         <Script src={`/app.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
+        <Script src={`/onboarding-steps.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
+        <Script src={`/opening.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
       </body>
     </html>
   );
