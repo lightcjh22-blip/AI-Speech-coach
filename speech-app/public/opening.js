@@ -44,7 +44,7 @@
     ],
   };
 
-  /* Syllable left edges in em, tuned for Noto Serif KR 900 so glyphs do not overlap. */
+  /* Syllable left edges in em, tuned for the display serif and its fallback so glyphs do not overlap. */
   const OPENING_GLYPHS = {
     start: { 말: 0, 을: 1.08, 결: 2.36, 과: 3.44, 로: 4.52 },
     end: { 말: 0.58, 결Gap: 0.18, snapGap: 0.04 },
@@ -778,7 +778,7 @@
     if (!document.fonts || typeof document.fonts.load !== "function") {
       return Promise.resolve();
     }
-    return document.fonts.load('900 1em "Noto Serif KR"', "말을결과로").catch(() => {});
+    return document.fonts.load('400 1em "SM순명조"', "말을결과로").catch(() => {});
   }
 
   function waitForLogoFont() {

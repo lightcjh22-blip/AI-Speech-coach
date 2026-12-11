@@ -1,7 +1,7 @@
 /* Opening sequence — timing variables are written by public/opening.js (OPENING_TIMING). */
 
 .opening {
-  --opening-logo-font: "Noto Serif KR", "Nanum Myeongjo", "Batang", serif;
+  --opening-logo-font: var(--font-display);
   --opening-brighten: 0.4s;
   --opening-wave: 1.8s;
   --opening-gather: 1s;
@@ -226,17 +226,19 @@
   width: 8.4em;
   height: 1.35em;
   font-family: var(--opening-logo-font);
-  font-weight: 900;
+  font-weight: var(--display-font-weight, 400);
   font-synthesis: none;
-  font-size: clamp(2rem, 9.2vw, 2.7rem);
-  line-height: 1.15;
+  font-synthesis-weight: none;
+  -webkit-text-stroke: var(--display-font-stroke, 0);
+  font-size: clamp(2.15rem, 9.6vw, 2.85rem);
+  line-height: 1.22;
   color: var(--brand);
   opacity: 0;
   transform-origin: center;
 }
 
 .opening__word.is-glow {
-  text-shadow: 0 0 6px rgba(232, 197, 71, 0.42), 0 0 12px rgba(232, 197, 71, 0.18);
+  text-shadow: 0 0 4px rgba(232, 197, 71, 0.32), 0 0 8px rgba(232, 197, 71, 0.14);
 }
 
 .opening__glyph {

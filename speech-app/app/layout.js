@@ -15,7 +15,7 @@ export const metadata = {
   },
 };
 
-const ASSET_VERSION = "20261211f";
+const ASSET_VERSION = "20261211g";
 
 export default function RootLayout({ children }) {
   return (
@@ -32,7 +32,7 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@900&text=말을결과로&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700;900&display=swap"
           rel="stylesheet"
         />
         <link rel="stylesheet" href={`/styles.css?v=${ASSET_VERSION}`} />
