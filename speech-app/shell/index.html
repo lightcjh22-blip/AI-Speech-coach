@@ -12,7 +12,7 @@
       href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20260509m" />
+    <link rel="stylesheet" href="./styles.css?v=20261211a" />
   </head>
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
@@ -62,21 +62,14 @@
           <input id="age" name="age" type="number" min="16" max="80" inputmode="numeric" placeholder="예: 24" required />
         </label>
 
-        <label class="field" id="access-code-wrap" hidden>
-          <span class="field__label">연습 접속 코드</span>
-          <input id="access-code" name="accessCode" type="password" autocomplete="off" maxlength="64" placeholder="운영자가 안내한 코드" />
-        </label>
-
         <fieldset class="field field--situation">
           <legend class="field__label">어떤 직무에 지원하시나요?</legend>
           <label class="field">
             <span class="field__label">희망 직무 (직접 입력)</span>
             <input id="job" name="job" type="text" maxlength="80" placeholder="예: 고객응대, 서비스, 연구직, 기획" required />
           </label>
-          <p class="field__hint">기존처럼 직무명을 직접 적습니다. 아래는 선택 제안일 뿐입니다.</p>
-          <div id="job-options" class="situation-options situation-options--wrap" role="group" aria-label="희망 직무 제안"></div>
           <div id="corpus-hint-wrap" class="field">
-            <span class="field__label">검색 대분류 힌트 (선택 · 말뭉치 코드)</span>
+            <span class="field__label">직군 대분류</span>
             <div id="corpus-hint-options" class="situation-options situation-options--wrap" role="radiogroup" aria-label="AI Hub 검색 힌트"></div>
           </div>
           <input type="hidden" id="job-id" name="jobId" value="custom" />
@@ -181,6 +174,6 @@
       </footer>
     </section>
 
-    <script src="./app.js?v=20260509m" defer></script>
+    <script src="./app.js?v=20261211a" defer></script>
   </body>
 </html>

@@ -244,20 +244,6 @@ body {
   margin-top: 0.75rem;
 }
 
-.field__hint {
-  margin: 0.35rem 0 0.6rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.chip--suggest {
-  cursor: pointer;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-
 .chip {
   flex: 1;
   min-width: 7.5rem;
