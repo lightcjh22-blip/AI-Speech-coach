@@ -1,0 +1,693 @@
+/**
+ * Opening sequence: waveform → five-axis radar → 말을 결과로 joins into 말결.
+ * Step times live in OPENING_TIMING so they can be matched to the trailer audio.
+ */
+(() => {
+  const OPENING_TIMING = {
+    brightenMs: 400,
+    waveMs: 1800,
+    wavePeakMs: 1600,
+    gatherMs: 1000,
+    radarMs: 1000,
+    liftMs: 400,
+    joinMs: 1000,
+    snapMs: 150,
+    sloganMs: 750,
+    fadeMs: 400,
+    audioHandoffMs: 4700,
+    reducedHoldMs: 1000,
+  };
+
+  const SESSION_KEY = "speechOpeningSeen";
+  const AXIS_ORDER = ["rate", "clarity", "strength", "fluency", "impression"];
+  const AXIS_LABELS = {
+    rate: "속도",
+    clarity: "발음·명료도",
+    strength: "성량·강약",
+    fluency: "유창성",
+    impression: "목표 발화와 운율 비교",
+  };
+  const TARGET = [0.8, 0.65, 0.9, 0.7, 0.85];
+  const BAR_COUNT = 24;
+  const AXIS_BARS = [2, 7, 11, 16, 21];
+  const GLYPH_START = { 말: 0, 을: 1, 결: 2.5, 과: 3.5, 로: 4.5 };
+  const PHRASE_CENTER = 2.75;
+
+  const opening = document.getElementById("opening");
+  if (!opening) return;
+
+  const startBtn = document.getElementById("opening-start");
+  const skipBtn = document.getElementById("opening-skip");
+  const audio = document.getElementById("opening-audio");
+  const snapAudio = document.getElementById("opening-snap");
+  const svg = document.getElementById("opening-svg");
+  const word = document.getElementById("opening-word");
+  const slogan = document.getElementById("opening-slogan");
+  const onboarding = document.getElementById("onboarding");
+  const chat = document.getElementById("chat");
+
+  const params = new URLSearchParams(window.location.search);
+  const forceOpening = params.get("opening") === "1";
+  let seen = false;
+  try {
+    seen = sessionStorage.getItem(SESSION_KEY) === "1";
+  } catch {
+    seen = false;
+  }
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function applyTimingVars() {
+    const map = {
+      "--opening-brighten": OPENING_TIMING.brightenMs,
+      "--opening-wave": OPENING_TIMING.waveMs,
+      "--opening-gather": OPENING_TIMING.gatherMs,
+      "--opening-radar": OPENING_TIMING.radarMs,
+      "--opening-lift": OPENING_TIMING.liftMs,
+      "--opening-join": OPENING_TIMING.joinMs,
+      "--opening-snap": OPENING_TIMING.snapMs,
+      "--opening-slogan": OPENING_TIMING.sloganMs,
+      "--opening-fade": OPENING_TIMING.fadeMs,
+    };
+    Object.keys(map).forEach((key) => {
+      opening.style.setProperty(key, map[key] + "ms");
+    });
+  }
+
+  function marks() {
+    const brightenEnd = OPENING_TIMING.brightenMs;
+    const waveEnd = brightenEnd + OPENING_TIMING.waveMs;
+    const gatherEnd = waveEnd + OPENING_TIMING.gatherMs;
+    const radarEnd = gatherEnd + OPENING_TIMING.radarMs;
+    const liftEnd = radarEnd + OPENING_TIMING.liftMs;
+    const joinEnd = liftEnd + OPENING_TIMING.joinMs;
+    const snapEnd = joinEnd + OPENING_TIMING.snapMs;
+    const sloganEnd = snapEnd + OPENING_TIMING.sloganMs;
+    const fadeEnd = sloganEnd + OPENING_TIMING.fadeMs;
+    return { brightenEnd, waveEnd, gatherEnd, radarEnd, liftEnd, joinEnd, snapEnd, sloganEnd, fadeEnd };
+  }
+
+  function setInert(on) {
+    [onboarding, chat].forEach((el) => {
+      if (!el) return;
+      if (on) {
+        el.setAttribute("inert", "");
+        el.setAttribute("aria-hidden", "true");
+      } else {
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      }
+    });
+    document.body.classList.toggle("is-opening", on);
+  }
+
+  function focusOnboarding() {
+    if (window.SpeechOnboarding && typeof window.SpeechOnboarding.focusCurrentStep === "function") {
+      window.SpeechOnboarding.focusCurrentStep();
+      return;
+    }
+    const first =
+      onboarding &&
+      onboarding.querySelector(
+        'input:not([type="hidden"]):not([disabled]), textarea, button, select'
+      );
+    if (first && typeof first.focus === "function") first.focus();
+  }
+
+  function stopAudio() {
+    [audio, snapAudio].forEach((el) => {
+      if (!el) return;
+      try {
+        el.pause();
+      } catch {
+        /* ignore */
+      }
+    });
+  }
+
+  function finishOpening() {
+    if (opening.dataset.done === "1") return;
+    opening.dataset.done = "1";
+    try {
+      sessionStorage.setItem(SESSION_KEY, "1");
+    } catch {
+      /* private mode */
+    }
+    stopAudio();
+    opening.classList.add("is-leaving");
+    window.setTimeout(() => {
+      opening.hidden = true;
+      opening.setAttribute("aria-hidden", "true");
+      setInert(false);
+      focusOnboarding();
+    }, reduceMotion ? 0 : OPENING_TIMING.fadeMs);
+  }
+
+  function dismissImmediately() {
+    opening.hidden = true;
+    opening.setAttribute("aria-hidden", "true");
+    setInert(false);
+  }
+
+  if (!forceOpening && seen) {
+    dismissImmediately();
+    return;
+  }
+
+  applyTimingVars();
+  setInert(true);
+  opening.hidden = false;
+  opening.classList.add("is-armed");
+
+  const probe = new Image();
+  probe.onload = () => {
+    opening.style.setProperty("--opening-key-visual", 'url("/images/key-visual.png")');
+    opening.classList.add("has-key-visual");
+  };
+  probe.src = "/images/key-visual.png";
+
+  if (snapAudio) {
+    snapAudio.addEventListener("error", () => {
+      snapAudio.dataset.missing = "1";
+    });
+  }
+
+  const cx = 180;
+  const cy = 150;
+  const radius = 78;
+  const bars = [];
+  let shape = null;
+  let outline = null;
+
+  function axisPoint(i, value, r) {
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / AXIS_ORDER.length;
+    return [cx + r * value * Math.cos(ang), cy + r * value * Math.sin(ang)];
+  }
+
+  function polygonPoints(scale, values) {
+    return AXIS_ORDER.map((_, i) => axisPoint(i, values ? values[i] * scale : scale, radius).join(",")).join(" ");
+  }
+
+  function prepStroke(el) {
+    let len = 240;
+    try {
+      if (typeof el.getTotalLength === "function") len = el.getTotalLength();
+    } catch {
+      len = 240;
+    }
+    el.style.strokeDasharray = String(len);
+    el.style.strokeDashoffset = String(len);
+    el.dataset.len = String(len);
+  }
+
+  function buildSvg() {
+    if (!svg) return;
+    const ns = "http://www.w3.org/2000/svg";
+    svg.setAttribute("viewBox", "0 0 360 340");
+    svg.innerHTML = "";
+
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const rect = document.createElementNS(ns, "rect");
+      const axisIndex = AXIS_BARS.indexOf(i);
+      rect.setAttribute("class", "opening__bar" + (axisIndex >= 0 ? " is-axis" : " is-spare"));
+      rect.setAttribute("width", "5");
+      rect.setAttribute("height", "36");
+      rect.setAttribute("rx", "2");
+      rect.dataset.index = String(i);
+      svg.appendChild(rect);
+      bars.push(rect);
+    }
+
+    [0.38, 0.68, 1].forEach((scale, idx) => {
+      const poly = document.createElementNS(ns, "polygon");
+      poly.setAttribute("class", idx === 2 ? "opening__grid opening__outline" : "opening__grid");
+      poly.setAttribute("points", polygonPoints(scale));
+      svg.appendChild(poly);
+      if (idx === 2) outline = poly;
+    });
+
+    AXIS_ORDER.forEach((_, i) => {
+      const [x, y] = axisPoint(i, 1, radius);
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("class", "opening__spoke");
+      line.setAttribute("x1", String(cx));
+      line.setAttribute("y1", String(cy));
+      line.setAttribute("x2", String(x));
+      line.setAttribute("y2", String(y));
+      const len = Math.hypot(x - cx, y - cy);
+      line.style.strokeDasharray = String(len);
+      line.style.strokeDashoffset = String(len);
+      line.dataset.len = String(len);
+      svg.appendChild(line);
+    });
+
+    shape = document.createElementNS(ns, "polygon");
+    shape.setAttribute("class", "opening__shape");
+    shape.setAttribute("id", "opening-shape");
+    shape.setAttribute(
+      "points",
+      AXIS_ORDER.map((_, i) => axisPoint(i, TARGET[i], radius).join(",")).join(" ")
+    );
+    svg.appendChild(shape);
+
+    AXIS_ORDER.forEach((id, i) => {
+      const [x, y] = axisPoint(i, TARGET[i], radius);
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("class", "opening__dot");
+      dot.setAttribute("cx", String(x));
+      dot.setAttribute("cy", String(y));
+      dot.setAttribute("r", "3.2");
+      svg.appendChild(dot);
+
+      const [lx, ly] = axisPoint(i, 1.28, radius);
+      const label = document.createElementNS(ns, "text");
+      label.setAttribute("class", "opening__label");
+      label.setAttribute("x", String(lx));
+      label.setAttribute("y", String(ly));
+      label.setAttribute("text-anchor", i === 0 ? "middle" : lx < cx - 4 ? "end" : lx > cx + 4 ? "start" : "middle");
+      const text = AXIS_LABELS[id];
+      if (text.length > 6) {
+        const mid = Math.ceil(text.length / 2);
+        const splitAt = text.indexOf(" ") > 0 ? text.indexOf(" ") : mid;
+        const t1 = document.createElementNS(ns, "tspan");
+        t1.setAttribute("x", String(lx));
+        t1.setAttribute("dy", "0");
+        t1.textContent = text.slice(0, splitAt).trim();
+        const t2 = document.createElementNS(ns, "tspan");
+        t2.setAttribute("x", String(lx));
+        t2.setAttribute("dy", "11");
+        t2.textContent = text.slice(splitAt).trim();
+        label.appendChild(t1);
+        label.appendChild(t2);
+      } else {
+        label.textContent = text;
+      }
+      svg.appendChild(label);
+    });
+
+    svg.querySelectorAll(".opening__grid").forEach(prepStroke);
+  }
+
+  function waveLevel(t) {
+    const peak = OPENING_TIMING.wavePeakMs;
+    const start = OPENING_TIMING.brightenMs;
+    const end = start + OPENING_TIMING.waveMs;
+    if (t <= peak) {
+      const p = Math.max(0, Math.min(1, (t - start) / Math.max(1, peak - start)));
+      return 0.16 + 0.84 * p;
+    }
+    const p = Math.max(0, Math.min(1, (t - peak) / Math.max(1, end - peak)));
+    return 1 - 0.52 * p;
+  }
+
+  function placeBars(mode, progress, level) {
+    bars.forEach((bar, i) => {
+      const spread = 18 + (i * 324) / (BAR_COUNT - 1);
+      const wobble = 0.45 + 0.55 * Math.abs(Math.sin(i * 0.7 + level * 8));
+      const h = 8 + 42 * level * wobble;
+      let x = spread;
+      let y = 168;
+      let rot = 0;
+      let scaleY = h / 36;
+
+      if (mode === "gather" || mode === "radar") {
+        const t = mode === "radar" ? 1 : progress;
+        const axisIndex = AXIS_BARS.indexOf(i);
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / BAR_COUNT;
+        let tx = cx + Math.cos(angle) * 46;
+        let ty = cy + Math.sin(angle) * 46;
+        if (axisIndex >= 0) {
+          const dest = axisPoint(axisIndex, 1, radius);
+          tx = dest[0];
+          ty = dest[1];
+        }
+        x = spread + (tx - spread) * t;
+        y = 168 + (ty - 168) * t;
+        rot = angle * (180 / Math.PI) * t;
+        scaleY = scaleY + (0.35 - scaleY) * t;
+        if (axisIndex < 0) bar.style.opacity = String(0.95 * (1 - t));
+        else bar.style.opacity = String(0.95 * (1 - t * 0.15));
+      }
+
+      bar.dataset.level = String(level);
+      bar.setAttribute(
+        "transform",
+        "translate(" + x + " " + y + ") rotate(" + rot + ") scale(1 " + scaleY + ") translate(-2.5 -18)"
+      );
+    });
+  }
+
+  function drawRadar(progress) {
+    const p = Math.max(0, Math.min(1, progress));
+    svg.querySelectorAll(".opening__spoke").forEach((line) => {
+      const len = Number(line.dataset.len || 0);
+      line.style.strokeDashoffset = String(len * (1 - p));
+      line.style.opacity = String(p);
+    });
+    svg.querySelectorAll(".opening__grid").forEach((poly) => {
+      const len = Number(poly.dataset.len || 0);
+      poly.style.strokeDashoffset = String(len * (1 - p));
+      poly.style.opacity = String(Math.min(1, p * 1.2));
+    });
+    if (shape) {
+      const bloom = Math.max(0.001, p);
+      shape.style.opacity = String(p);
+      shape.style.transform = "scale(" + bloom + ")";
+    }
+    const late = Math.max(0, Math.min(1, (p - 0.45) / 0.55));
+    svg.querySelectorAll(".opening__dot, .opening__label").forEach((el) => {
+      el.style.opacity = String(late);
+    });
+  }
+
+  function easeOutCubic(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return 1 - Math.pow(1 - x, 3);
+  }
+
+  function easeInCubic(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * x;
+  }
+
+  function glyphWidthEm(el) {
+    const fontSize = parseFloat(window.getComputedStyle(word).fontSize) || 32;
+    const w = el.getBoundingClientRect().width;
+    return w > 0 ? w / fontSize : 1;
+  }
+
+  function placeGlyph(el, leftEm, extra) {
+    const shift = leftEm - PHRASE_CENTER;
+    const scaleX = extra && extra.scaleX != null ? extra.scaleX : 1;
+    const opacity = extra && extra.opacity != null ? extra.opacity : 1;
+    el.style.opacity = String(opacity);
+    el.style.transform = "translateX(" + shift + "em) scaleX(" + scaleX + ")";
+  }
+
+  function renderWord(t, m) {
+    if (!word) return;
+    const glyphs = {
+      말: word.querySelector('[data-glyph="말"]'),
+      을: word.querySelector('[data-glyph="을"]'),
+      결: word.querySelector('[data-glyph="결"]'),
+      과: word.querySelector('[data-glyph="과"]'),
+      로: word.querySelector('[data-glyph="로"]'),
+    };
+    if (!glyphs.말 || !glyphs.결) return;
+
+    const appear = t < m.radarEnd ? 0 : Math.max(0, Math.min(1, (t - m.radarEnd) / OPENING_TIMING.liftMs));
+    word.style.opacity = String(appear);
+    word.style.transform = "scale(1)";
+    word.classList.toggle("is-glow", t >= m.joinEnd && t < m.joinEnd + 220);
+
+    const malW = glyphWidthEm(glyphs.말);
+    const gapRemain = 0.16;
+    const malApproach = 0.62;
+    const gyeolApproach = malApproach + malW + gapRemain;
+    const gyeolSnap = malApproach + malW + 0.02;
+
+    let malLeft = GLYPH_START.말;
+    let gyeolLeft = GLYPH_START.결;
+    let eulScale = 1;
+    let eulOpacity = 1;
+    let tailOpacity = 1;
+    let center = PHRASE_CENTER;
+
+    if (t >= m.liftEnd && t < m.joinEnd) {
+      const p = easeOutCubic((t - m.liftEnd) / OPENING_TIMING.joinMs);
+      malLeft = GLYPH_START.말 + (malApproach - GLYPH_START.말) * p;
+      gyeolLeft = GLYPH_START.결 + (gyeolApproach - GLYPH_START.결) * p;
+      eulScale = 1 - p;
+      eulOpacity = 1 - p;
+      tailOpacity = 1 - p;
+      center = PHRASE_CENTER + ((malApproach + gyeolApproach + malW) / 2 - PHRASE_CENTER) * p;
+    } else if (t >= m.joinEnd && t < m.snapEnd) {
+      const p = easeInCubic((t - m.joinEnd) / OPENING_TIMING.snapMs);
+      malLeft = malApproach;
+      gyeolLeft = gyeolApproach + (gyeolSnap - gyeolApproach) * p;
+      eulScale = 0;
+      eulOpacity = 0;
+      tailOpacity = 0;
+      const pairCenter = (malApproach + gyeolLeft + malW) / 2;
+      center = pairCenter;
+      const snapT = (t - m.joinEnd) / OPENING_TIMING.snapMs;
+      const bump = snapT < 0.5 ? snapT / 0.5 : 1 - (snapT - 0.5) / 0.5;
+      word.style.transform = "scale(" + (1 + 0.06 * bump) + ")";
+    } else if (t >= m.snapEnd) {
+      malLeft = malApproach;
+      gyeolLeft = gyeolSnap;
+      eulScale = 0;
+      eulOpacity = 0;
+      tailOpacity = 0;
+      center = (malApproach + gyeolSnap + malW) / 2;
+      word.style.transform = "scale(1)";
+    }
+
+    function shifted(left) {
+      return left - center + PHRASE_CENTER;
+    }
+
+    placeGlyph(glyphs.말, shifted(malLeft), { opacity: 1 });
+    placeGlyph(glyphs.결, shifted(gyeolLeft), { opacity: 1 });
+    if (glyphs.을) placeGlyph(glyphs.을, shifted(GLYPH_START.을), { scaleX: Math.max(0.001, eulScale), opacity: eulOpacity });
+    if (glyphs.과) placeGlyph(glyphs.과, shifted(GLYPH_START.과), { opacity: tailOpacity });
+    if (glyphs.로) placeGlyph(glyphs.로, shifted(GLYPH_START.로), { opacity: tailOpacity });
+
+    if (slogan) {
+      const sloganP = t < m.snapEnd ? 0 : Math.max(0, Math.min(1, (t - m.snapEnd) / 400));
+      slogan.style.opacity = String(sloganP);
+    }
+  }
+
+  function liftRadar(progress) {
+    if (!svg) return;
+    const p = Math.max(0, Math.min(1, progress));
+    svg.style.transform = "translateY(" + (-36 * p) + "px) scale(" + (1 - 0.14 * p) + ")";
+  }
+
+  buildSvg();
+  placeBars("idle", 0, 0.16);
+  bars.forEach((bar) => {
+    bar.style.opacity = "0";
+  });
+  if (word) word.style.opacity = "0";
+  if (slogan) slogan.style.opacity = "0";
+
+  let raf = 0;
+  let startedAt = 0;
+  let useAudioClock = false;
+  let finished = false;
+  let handedOff = false;
+  let handoffAudioMs = 0;
+  let handoffPerf = 0;
+  let snapPlayed = false;
+  let lastHeights = [];
+
+  function clockMs() {
+    if (useAudioClock && audio && !handedOff) {
+      const ended = audio.ended || audio.paused || (Number.isFinite(audio.duration) && audio.currentTime >= audio.duration - 0.04);
+      const pastHandoff = audio.currentTime * 1000 >= OPENING_TIMING.audioHandoffMs && ended;
+      if (!ended && Number.isFinite(audio.currentTime)) {
+        return audio.currentTime * 1000;
+      }
+      handedOff = true;
+      handoffAudioMs = Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : OPENING_TIMING.audioHandoffMs;
+      handoffPerf = performance.now();
+      void pastHandoff;
+    }
+    if (handedOff) return handoffAudioMs + (performance.now() - handoffPerf);
+    return performance.now() - startedAt;
+  }
+
+  function setPhase(name) {
+    opening.classList.remove(
+      "is-armed",
+      "is-wave",
+      "is-gather",
+      "is-radar",
+      "is-lift",
+      "is-join",
+      "is-snap",
+      "is-slogan",
+      "is-hold"
+    );
+    opening.classList.add("is-live", name);
+  }
+
+  function playSnap() {
+    if (snapPlayed || !snapAudio || snapAudio.dataset.missing === "1") return;
+    snapPlayed = true;
+    try {
+      snapAudio.currentTime = 0;
+      const playResult = snapAudio.play();
+      if (playResult && typeof playResult.catch === "function") playResult.catch(() => {});
+    } catch {
+      /* optional sound stays silent */
+    }
+  }
+
+  function frame() {
+    if (finished || opening.dataset.done === "1") return;
+    const t = clockMs();
+    const m = marks();
+
+    if (t < m.brightenEnd) {
+      setPhase("is-armed");
+      bars.forEach((bar) => {
+        bar.style.opacity = "0";
+      });
+    } else if (t < m.waveEnd) {
+      setPhase("is-wave");
+      const level = waveLevel(t);
+      bars.forEach((bar) => {
+        bar.style.opacity = "0.95";
+      });
+      placeBars("wave", 0, level);
+      lastHeights = bars.map((bar) => Number(bar.dataset.level || 0));
+      opening.dataset.waveLevel = String(level);
+    } else if (t < m.gatherEnd) {
+      setPhase("is-gather");
+      const p = (t - m.waveEnd) / OPENING_TIMING.gatherMs;
+      placeBars("gather", p, 0.48);
+    } else if (t < m.radarEnd) {
+      setPhase("is-radar");
+      placeBars("radar", 1, 0.48);
+      bars.forEach((bar) => {
+        if (!bar.classList.contains("is-axis")) bar.style.opacity = "0";
+      });
+      drawRadar(Math.min(1, (t - m.gatherEnd) / OPENING_TIMING.radarMs));
+      liftRadar(0);
+    } else if (t < m.liftEnd) {
+      setPhase("is-lift");
+      placeBars("radar", 1, 0.48);
+      drawRadar(1);
+      liftRadar((t - m.radarEnd) / OPENING_TIMING.liftMs);
+      renderWord(t, m);
+    } else if (t < m.joinEnd) {
+      setPhase("is-join");
+      drawRadar(1);
+      liftRadar(1);
+      renderWord(t, m);
+    } else if (t < m.snapEnd) {
+      setPhase("is-snap");
+      drawRadar(1);
+      liftRadar(1);
+      renderWord(t, m);
+      playSnap();
+    } else if (t < m.sloganEnd) {
+      setPhase("is-slogan");
+      drawRadar(1);
+      liftRadar(1);
+      renderWord(t, m);
+    } else if (t < m.fadeEnd) {
+      setPhase("is-slogan");
+      drawRadar(1);
+      liftRadar(1);
+      renderWord(m.sloganEnd, m);
+      const fadeP = (t - m.sloganEnd) / OPENING_TIMING.fadeMs;
+      opening.style.opacity = String(1 - fadeP);
+    }
+
+    if (t >= m.fadeEnd) {
+      finished = true;
+      finishOpening();
+      return;
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function showFinalWord() {
+    if (!word) return;
+    const m = marks();
+    word.style.opacity = "1";
+    renderWord(m.sloganEnd, m);
+    if (slogan) slogan.style.opacity = "1";
+  }
+
+  function showStaticThenLeave() {
+    opening.classList.add("is-static", "is-slogan");
+    opening.classList.remove("is-armed");
+    placeBars("radar", 1, 0.48);
+    drawRadar(1);
+    liftRadar(1);
+    bars.forEach((bar) => {
+      bar.style.opacity = "0";
+    });
+    showFinalWord();
+    if (startBtn) startBtn.hidden = true;
+    window.setTimeout(() => finishOpening(), OPENING_TIMING.reducedHoldMs);
+  }
+
+  async function begin() {
+    if (opening.dataset.started === "1") return;
+    opening.dataset.started = "1";
+    if (startBtn) startBtn.hidden = true;
+
+    if (reduceMotion) {
+      if (audio) {
+        try {
+          const playResult = audio.play();
+          if (playResult && typeof playResult.catch === "function") playResult.catch(() => {});
+        } catch {
+          /* missing audio stays silent */
+        }
+      }
+      showStaticThenLeave();
+      return;
+    }
+
+    let playing = false;
+    if (audio) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+      try {
+        const playResult = audio.play();
+        if (playResult && typeof playResult.then === "function") {
+          await playResult;
+        }
+        playing = !audio.error;
+      } catch {
+        playing = false;
+      }
+    }
+    useAudioClock = playing;
+    startedAt = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+
+  if (startBtn) {
+    startBtn.addEventListener("click", () => {
+      begin();
+    });
+    startBtn.focus();
+  }
+
+  if (skipBtn) {
+    skipBtn.addEventListener("click", () => {
+      finished = true;
+      if (raf) cancelAnimationFrame(raf);
+      finishOpening();
+    });
+  }
+
+  opening.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = [skipBtn, startBtn].filter((el) => el && !el.hidden && el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  window.SpeechOpeningTiming = OPENING_TIMING;
+  void lastHeights;
+  void outline;
+})();

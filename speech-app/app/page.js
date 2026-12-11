@@ -8,6 +8,47 @@ export default function HomePage() {
       <div className="atmosphere" aria-hidden="true" />
 
       <section
+        id="opening"
+        className="opening"
+        role="dialog"
+        aria-label="앱 시작 화면"
+        aria-modal="true"
+      >
+        <div className="opening__bg" aria-hidden="true" />
+        <button type="button" id="opening-skip" className="opening__skip">
+          건너뛰기
+        </button>
+        <div className="opening__stage">
+          <div className="opening__line" aria-hidden="true" />
+          <svg
+            id="opening-svg"
+            className="opening__svg"
+            viewBox="0 0 360 340"
+            role="img"
+            aria-label="음파에서 다섯 축 레이더로 바뀌는 시작 화면"
+          />
+          <div className="opening__word-wrap">
+            <div id="opening-word" className="opening__word" aria-hidden="true">
+              <span className="opening__glyph" data-glyph="말">말</span>
+              <span className="opening__glyph" data-glyph="을">을</span>
+              <span className="opening__glyph" data-glyph="결">결</span>
+              <span className="opening__glyph" data-glyph="과">과</span>
+              <span className="opening__glyph" data-glyph="로">로</span>
+            </div>
+            <p id="opening-slogan" className="opening__slogan">
+              집에서 하는 취준 스피치
+            </p>
+            <p className="sr-only">말결 집에서 하는 취준 스피치</p>
+          </div>
+          <button type="button" id="opening-start" className="opening__start">
+            탭하여 시작
+          </button>
+        </div>
+        <audio id="opening-audio" src="/audio/opening.mp3" preload="auto" />
+        <audio id="opening-snap" src="/audio/snap.mp3" preload="auto" />
+      </section>
+
+      <section
         id="onboarding"
         className="screen screen--onboarding"
         aria-labelledby="brand-title"

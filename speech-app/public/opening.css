@@ -1,0 +1,283 @@
+/* Opening sequence — timing variables are written by public/opening.js (OPENING_TIMING). */
+
+.opening {
+  --opening-brighten: 0.4s;
+  --opening-wave: 1.8s;
+  --opening-gather: 1s;
+  --opening-radar: 1s;
+  --opening-lift: 0.4s;
+  --opening-join: 1s;
+  --opening-snap: 0.15s;
+  --opening-slogan: 0.75s;
+  --opening-fade: 0.4s;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg-deep);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.opening[hidden] {
+  display: none !important;
+}
+
+.opening__bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 20%, rgba(56, 140, 120, 0.28), transparent 60%),
+    linear-gradient(165deg, #0a1411 0%, #12241f 48%, #0c1714 100%);
+  opacity: 0.35;
+  transform: scale(1.04);
+}
+
+.opening.has-key-visual .opening__bg {
+  background-image:
+    linear-gradient(180deg, rgba(12, 23, 20, 0.55), rgba(12, 23, 20, 0.82)),
+    var(--opening-key-visual);
+  background-size: cover;
+  background-position: center;
+}
+
+.opening.is-live .opening__bg,
+.opening.is-static .opening__bg {
+  animation: opening-brighten var(--opening-brighten) ease-out forwards;
+}
+
+.opening.is-static .opening__bg {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes opening-brighten {
+  from {
+    opacity: 0.28;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.opening__skip {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  z-index: 2;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 0.4rem 0.75rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.opening__stage {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 400px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.opening__line {
+  width: min(72vw, 240px);
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0.2);
+  opacity: 0;
+  transform-origin: center;
+}
+
+.opening.is-armed .opening__line {
+  opacity: 1;
+  transform: scaleX(1);
+  transition: transform var(--opening-brighten) ease-out, opacity var(--opening-brighten) ease-out;
+}
+
+.opening.is-wave .opening__line,
+.opening.is-gather .opening__line,
+.opening.is-radar .opening__line,
+.opening.is-lift .opening__line,
+.opening.is-join .opening__line,
+.opening.is-snap .opening__line,
+.opening.is-slogan .opening__line,
+.opening.is-static .opening__line {
+  opacity: 0;
+  transform: scaleX(0.15);
+}
+
+.opening__svg {
+  width: min(100%, 360px);
+  height: auto;
+  overflow: visible;
+  transform-origin: center top;
+}
+
+.opening__bar {
+  fill: var(--accent);
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+
+.opening.is-wave .opening__bar,
+.opening.is-gather .opening__bar {
+  opacity: 0.95;
+}
+
+.opening.is-radar .opening__bar,
+.opening.is-lift .opening__bar,
+.opening.is-join .opening__bar,
+.opening.is-snap .opening__bar,
+.opening.is-slogan .opening__bar,
+.opening.is-static .opening__bar {
+  opacity: 0;
+}
+
+.opening__grid,
+.opening__spoke,
+.opening__ring {
+  fill: none;
+  stroke: rgba(180, 220, 200, 0.28);
+  stroke-width: 1;
+  opacity: 0;
+}
+
+.opening__outline {
+  stroke: rgba(232, 197, 71, 0.7);
+  stroke-width: 1.4;
+}
+
+.opening__shape {
+  fill: rgba(232, 197, 71, 0.28);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.001);
+  opacity: 0;
+}
+
+.opening__dot {
+  fill: var(--accent);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.opening__label {
+  fill: var(--text);
+  font-family: var(--font-ui);
+  font-size: 9px;
+  opacity: 0;
+}
+
+.opening__word-wrap {
+  position: relative;
+  width: min(100%, 340px);
+  min-height: 5.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.opening__word {
+  position: relative;
+  width: 8.4em;
+  height: 1.35em;
+  font-family: var(--font-brand);
+  font-size: clamp(2rem, 9.2vw, 2.7rem);
+  line-height: 1.15;
+  color: var(--brand);
+  opacity: 0;
+  transform-origin: center;
+}
+
+.opening__word.is-glow {
+  text-shadow: 0 0 18px rgba(232, 197, 71, 0.85), 0 0 36px rgba(232, 197, 71, 0.45);
+}
+
+.opening__glyph {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  display: block;
+  white-space: nowrap;
+  transform-origin: left center;
+  will-change: transform, opacity;
+}
+
+.opening__slogan {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: var(--accent);
+  opacity: 0;
+  text-align: center;
+}
+
+.opening__start {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.7rem 1.15rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.opening__start[hidden] {
+  display: none;
+}
+
+.opening.is-leaving {
+  pointer-events: none;
+}
+
+body.is-opening #onboarding,
+body.is-opening #chat,
+body.is-opening .atmosphere {
+  pointer-events: none;
+}
+
+@media (min-width: 540px) {
+  .opening__stage {
+    width: min(100%, 440px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening.is-live .opening__bg {
+    animation: none;
+  }
+
+  .opening__bg {
+    opacity: 1;
+    transform: none;
+  }
+
+  .opening__glyph {
+    will-change: auto;
+  }
+}
