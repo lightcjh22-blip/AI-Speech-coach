@@ -6,6 +6,7 @@
  */
 
 import { scriptsFor, validateScriptCandidate, BANNED_PHRASES } from "./scripts.js";
+import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
 import {
   searchInterviewCases,
   summarizeCaseForLlm,
@@ -69,24 +70,38 @@ export async function generateScripts(input) {
   const ctx = { ...input, mode, ...jobs };
 
   if (input.situation === "현장" || mode === "field") {
-    return (await generateFieldOrFallback(ctx)).map((it) => stampJob(it, jobs));
+    return (await generateFieldOrFallback(ctx)).map((it) =>
+      attachPracticeGoal(stampJob(it, jobs), { lastGoalId: input.lastGoalId })
+    );
   }
 
-  return (await generateInterviewScripts(ctx)).map((it) => stampJob(it, jobs));
+  return (await generateInterviewScripts(ctx)).map((it) =>
+    attachPracticeGoal(stampJob(it, jobs), { lastGoalId: input.lastGoalId })
+  );
 }
 
 async function generateFieldOrFallback(input) {
   if (!hasLlm()) {
-    return annotateFallback(scriptsFor(input.situation, input.mode).slice(0, 3), "skipped_field");
+    return annotateFallback(scriptsFor(input.situation, input.mode).slice(0, 3), "skipped_field").map((it) =>
+      attachPracticeGoal(it, { lastGoalId: input.lastGoalId })
+    );
   }
   try {
     const items = await liveGenerate({ ...input, aihubSummary: null, aihubCase: null });
     const out = filterValid(items, input);
-    if (out.length) return out.map((it) => ({ ...it, ...provenanceNoHit("skipped_field", "gpt") }));
-    return annotateFallback(scriptsFor(input.situation, input.mode).slice(0, 3), "gpt_empty");
+    if (out.length) {
+      return out.map((it) =>
+        attachPracticeGoal({ ...it, ...provenanceNoHit("skipped_field", "gpt") }, { lastGoalId: input.lastGoalId })
+      );
+    }
+    return annotateFallback(scriptsFor(input.situation, input.mode).slice(0, 3), "gpt_empty").map((it) =>
+      attachPracticeGoal(it, { lastGoalId: input.lastGoalId })
+    );
   } catch (err) {
     console.warn("[scriptGen] live failed", err.message || err);
-    return annotateFallback(scriptsFor(input.situation, input.mode).slice(0, 3), "gpt_error");
+    return annotateFallback(scriptsFor(input.situation, input.mode).slice(0, 3), "gpt_error").map((it) =>
+      attachPracticeGoal(it, { lastGoalId: input.lastGoalId })
+    );
   }
 }
 
@@ -150,7 +165,7 @@ async function generateInterviewScripts(input) {
       scriptsFor(input.situation, input.mode).slice(0, 3),
       missReason || "no_match",
       { commonPractice: true, ...relevExtras }
-    );
+    ).map((it) => attachPracticeGoal(it, { lastGoalId: input.lastGoalId }));
   }
 
   try {
@@ -164,7 +179,7 @@ async function generateInterviewScripts(input) {
           : provenanceNoHit(missReason || "no_match", "gpt", relevExtras)),
         aihubCaseId: primary?.id || undefined,
         corpus: primary ? AIHUB_CORPUS_ID : undefined,
-      }));
+      })).map((it) => attachPracticeGoal(it, { lastGoalId: input.lastGoalId }));
     }
   } catch (err) {
     console.warn("[scriptGen] live failed", err.message || err);
@@ -177,14 +192,14 @@ async function generateInterviewScripts(input) {
       mode: input.mode,
       recentAnswers: (input.recent || []).map((r) => r.answer).filter(Boolean),
     });
-    if (v.ok) return [local];
+    if (v.ok) return [attachPracticeGoal(local, { lastGoalId: input.lastGoalId })];
   }
 
   return annotateFallback(
     scriptsFor(input.situation, input.mode).slice(0, 3),
     primary ? "gpt_failed_local_invalid" : missReason || "no_match",
     { commonPractice: true, ...relevExtras }
-  );
+  ).map((it) => attachPracticeGoal(it, { lastGoalId: input.lastGoalId }));
 }
 
 function buildLocalFromCase(c, input, extras = {}) {
@@ -222,6 +237,7 @@ function filterValid(items, input) {
       situation: input.situation,
       mode: input.mode,
       recentAnswers: (input.recent || []).map((r) => r.answer).filter(Boolean),
+      recentQuestions: (input.recent || []).map((r) => r.question).filter(Boolean),
     });
     if (v.ok) out.push(item);
   }
@@ -255,14 +271,22 @@ async function liveGenerate(input) {
   const system = `당신은 한국어 실무 스피치 연습 대본 작가입니다.
 규칙:
 - JSON만 출력.
-- 한 호흡에 읽을 1~2문장, 구체적 행동.
+- 한 호흡에 읽을 1~2문장, 초보자가 소리 내어 읽기 편한 길이.
 - 금지: ${BANNED_PHRASES.join(" / ")}
-- 사용자에게 없는 경력·수치·성과를 만들지 마세요.
+- 사용자가 입력한 희망 직무와 실제 업무 맥락을 반영하세요.
+- 추상적인 표현을 반복하지 말고, 행동 순서와 구체적인 대응 방법을 넣으세요.
+- 실제 면접에서 말할 수 있는 자연스러운 한국어 구어체와 정중한 문체를 쓰세요.
+- 사용자에게 없는 경력·수치·성과·근무 경험을 만들지 마세요.
+- 매장 정책이나 권한을 모르는 상태에서 무료 증정, 환불, 보상을 확정적으로 약속하지 마세요.
+- 모든 답변을 같은 구조로 기계적으로 만들지 마세요.
+- 한 대본에 여러 훈련 목표를 한꺼번에 담지 마세요.
 - 희망 직무「${hopeJob}」의 구체적 업무와 대응 행동이 질문·답변에 드러나야 합니다. 직업 이름만 바꾼 공통 문장은 금지.
 - 직무명을 「기타」로 바꾸지 마세요.
 - AI Hub 요약이 있어도 사례 지원자의 이력·성과를 사용자 것으로 옮기지 마세요. 질문 의도와 답변 전개(구조)만 참고하세요.
+- 최근 질문과 표현만 다른 사실상 같은 질문은 피하세요.
 - 면접이면 question=면접관 질문, answer=지원자 답변(자유답변 모드면 answer는 빈 문자열).
 - 현장이면 question=고객 말, answer=직원 대사.
+- 대본 문자열에 / 같은 연습 표시를 넣지 마세요.
 스키마: {"items":[{"question":string,"answer":string,"hypothetical":boolean}]}`;
 
   const user = `상황=${input.situation} 모드=${input.mode} 희망직무=${hopeJob} 목표=${input.goal || ""}

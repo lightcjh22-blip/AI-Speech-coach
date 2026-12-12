@@ -1,0 +1,21 @@
+# Only application source enters the build context. No keys, recordings or corpus.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!next.config.mjs
+!server.js
+!app/
+!app/**
+!lib/
+!lib/**
+!public/
+!public/**
+!shell/
+!shell/**
+!scripts/
+!scripts/**
+public/fonts/*.otf
+**/.env*
+**/*.log

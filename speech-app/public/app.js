@@ -19,16 +19,19 @@
   const recStatus = document.getElementById("rec-status");
   const modeBadge = document.getElementById("mode-badge");
   const axisList = document.getElementById("axis-list");
+  const btnSpeakingProfile = document.getElementById("btn-speaking-profile");
   const radarSvg = document.getElementById("radar-svg");
 
   const USER_KEY = "speechCoachUserId";
   const AXIS_ORDER = ["rate", "clarity", "strength", "fluency", "impression"];
   const fetchOpts = { credentials: "include" };
 
+  let lastChatDay = "";
   let profile = null;
   let userId = localStorage.getItem(USER_KEY) || "";
   /** @type {object|null} */
   let currentScript = null;
+  let frozenScript = null;
   let pendingBlob = null;
   let mediaRecorder = null;
   let mediaStream = null;
@@ -36,6 +39,7 @@
   let recording = false;
   let sending = false;
   let draftBubble = null;
+  let speakingProfile = null;
   /** takeId → audio URLs for isolated playback */
   const takeAudio = new Map();
 
@@ -89,7 +93,66 @@
       .replace(/"/g, "&quot;");
   }
 
-  function appendMessage(role, htmlInner, label, takeId) {
+  function formatChatClock(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("ko-KR", {
+      timeZone: "Asia/Seoul",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d);
+  }
+
+  function formatChatDate(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("ko-KR", {
+      timeZone: "Asia/Seoul",
+      month: "long",
+      day: "numeric",
+      weekday: "long",
+    }).format(d);
+  }
+
+  function seoulDayKey(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(d);
+  }
+
+  function ensureDateSeparator(iso) {
+    const day = seoulDayKey(iso);
+    if (!day || day === lastChatDay) return;
+    lastChatDay = day;
+    const sep = document.createElement("p");
+    sep.className = "chat-date";
+    sep.textContent = formatChatDate(iso);
+    messagesEl.appendChild(sep);
+  }
+
+  function messageLabel(role, label, whenIso) {
+    const clock = formatChatClock(whenIso);
+    if (!clock) return label || "";
+    const kind = role === "user" ? "보낸 시간" : "답한 시간";
+    return `${label || (role === "user" ? "나" : "AI 코치")} · ${kind} ${clock}`;
+  }
+
+  function setMessageTime(wrap, role, label, whenIso) {
+    if (!wrap) return;
+    ensureDateSeparator(whenIso);
+    const lab = wrap.querySelector(".msg__label");
+    if (lab) lab.textContent = messageLabel(role, label, whenIso);
+  }
+
+  function appendMessage(role, htmlInner, label, takeId, whenIso) {
+    const stamp = whenIso || new Date().toISOString();
+    ensureDateSeparator(stamp);
     const wrap = document.createElement("article");
     wrap.className = `msg msg--${role}`;
     if (takeId) wrap.dataset.takeId = takeId;
@@ -97,7 +160,7 @@
     if (label) {
       const lab = document.createElement("p");
       lab.className = "msg__label";
-      lab.textContent = label;
+      lab.textContent = messageLabel(role, label, stamp);
       wrap.appendChild(lab);
     }
 
@@ -123,7 +186,9 @@
 
   function renderAxes(axes) {
     if (!axes) return;
-    axesSummary.textContent = axes.label || `${axes.unlockedCount || 0}/5축 열림 · ${axes.percent || 0}%`;
+    window.__speechAxes = axes;
+    axesSummary.textContent =
+      axes.label || `분석 가능한 항목 ${axes.unlockedCount || 0}개 / 5개`;
     axisList.innerHTML = "";
     for (const id of AXIS_ORDER) {
       const a = axes.axes?.[id];
@@ -132,7 +197,9 @@
       li.className = "axis-item" + (a.unlocked ? " is-open" : "");
       li.innerHTML = `<button type="button" class="axis-item__btn" data-axis="${id}">
         <span class="axis-item__name">${escapeHtml(a.label)}</span>
-        <span class="axis-item__state">${a.unlocked ? "열림" : "잠김"}</span>
+        <span class="axis-item__state">${
+          a.preparing ? "준비 중" : a.unlocked ? "열림" : "잠김"
+        }</span>
         ${a.badge ? `<span class="axis-item__badge">${escapeHtml(a.badge)}</span>` : ""}
       </button>`;
       axisList.appendChild(li);
@@ -180,9 +247,66 @@
     `;
   }
 
+  function highlightScriptHtml(text, goal) {
+    const source = String(text || "");
+    const marks = (goal?.targets || [])
+      .filter((item) => item && item.surfaceText && (item.role === "primary" || item.role === "comparison" || String(item.role || "").startsWith("boundary")))
+      .map((item) => item.surfaceText);
+    if (!marks.length) return escapeHtml(source);
+    const tokens = source.split(/(\s+)/);
+    const seen = {};
+    return tokens
+      .map((token) => {
+        const bare = token.replace(/[.,!?…]+$/g, "");
+        const punct = token.slice(bare.length);
+        const hit = marks.find((surface) => bare === surface);
+        if (!hit) return escapeHtml(token);
+        seen[hit] = (seen[hit] || 0) + 1;
+        const target = (goal.targets || []).find(
+          (item) =>
+            item.surfaceText === hit &&
+            Number(item.occurrence || 1) === seen[hit] &&
+            item.role !== "comparison"
+        );
+        if (!target) return escapeHtml(token);
+        return `<strong class="goal-word">${escapeHtml(bare)}</strong>${escapeHtml(punct)}`;
+      })
+      .join("");
+  }
+
+  function scriptWithBreaksHtml(text, goal) {
+    const source = String(text || "");
+    const boundary = goal?.phraseBoundary;
+    if (goal?.id !== "meaningful_pause" || !boundary?.beforeSurface) {
+      return highlightScriptHtml(source, goal);
+    }
+    const idx = source.indexOf(boundary.beforeSurface);
+    if (idx < 0) return highlightScriptHtml(source, goal);
+    let cut = idx + boundary.beforeSurface.length;
+    while (cut < source.length && /[.,!?…]/.test(source[cut])) cut += 1;
+    const left = source.slice(0, cut);
+    const right = source.slice(cut).replace(/^\s+/, "");
+    return `${highlightScriptHtml(left, goal)}<span class="goal-break" aria-hidden="true"></span>${highlightScriptHtml(
+      right,
+      goal
+    )}`;
+  }
+
+  function practiceGoalHtml(goal) {
+    if (!goal?.title) return "";
+    return `
+      <div class="practice-goal">
+        <p class="practice-goal__title">이번 연습 | ${escapeHtml(goal.title)}</p>
+        <p class="practice-goal__instruction">${escapeHtml(goal.instruction || "")}</p>
+        <p class="practice-goal__purpose">${escapeHtml(goal.purpose || "")}</p>
+      </div>`;
+  }
+
   function scriptPromptHtml(script, prompt) {
     const p = prompt || {};
     const speaking = p.speaking || script?.answer || "";
+    const goal = script?.practiceGoal || null;
+    const free = script?.mode === "free" || profile?.practiceMode === "free";
     const hypo = script?.hypothetical
       ? `<p class="msg__note">가정형/예시 답변입니다. 없는 경력을 사실처럼 말하지 마세요.</p>`
       : "";
@@ -196,33 +320,28 @@
     const jobNote = jobNoteText
       ? `<p class="msg__note">${escapeHtml(jobNoteText)}</p>`
       : "";
-    const sourceNote =
-      script?.searchSource?.status === "hit" && script?.corpus === "aihub:71592"
-        ? `<p class="msg__note">사례 ${escapeHtml(script.searchSource.caseId || "")} · ${escapeHtml(
-            script.generationSource || "aihub"
-          )}</p>`
-        : script?.searchSource?.status === "miss"
-          ? `<p class="msg__note">검색 miss · ${escapeHtml(
-              script.generationSource || script.searchSource.reason || "fallback"
-            )}</p>`
-          : "";
+    // Provenance stays on the server. Practice cards do not show search or generation source.
     const refBtn = speaking
       ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="tts" data-text="${escapeHtml(
           speaking
-        )}">참고 발화 듣기</button>`
-      : `<span class="msg__note">참고 발화 준비 중</span>`;
+        )}">예시 음성 듣기</button>`
+      : "";
+    const otherLabel = profile?.situation === "현장" ? "다른 대본 보기" : "다른 질문 연습";
     return `
-      <p><strong>${escapeHtml(p.title || "")}</strong></p>
+      ${practiceGoalHtml(goal)}
       ${jobNote}
+      <p class="msg__label-inline"><strong>면접 질문</strong></p>
       <p>${escapeHtml(p.body || script?.question || "")}</p>
       ${
-        speaking
-          ? `<p class="msg__script">읽을 내용 「${escapeHtml(speaking)}」</p>`
-          : `<p class="msg__note">자기 말로 답해 주세요. 예시 대본 일치율은 적용하지 않습니다.</p>`
+        speaking && !free
+          ? `<p class="msg__label-inline"><strong>읽을 예시 답변</strong></p><p class="msg__script">${scriptWithBreaksHtml(
+              speaking,
+              goal
+            )}</p>`
+          : `<p class="msg__note">질문에 대해 내 말로 답해 주세요. 아래 문장을 따라 읽을 필요는 없어요.</p>`
       }
-      ${sourceNote}
       <p class="msg__actions">${refBtn}
-        <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">다음 대본</button>
+        <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">${otherLabel}</button>
       </p>
       ${hypo}`;
   }
@@ -272,6 +391,7 @@
     onboarding.hidden = true;
     chat.hidden = false;
     messagesEl.innerHTML = "";
+    lastChatDay = "";
     clearPending();
     setStatus("세션 준비 중…");
 
@@ -312,6 +432,7 @@
       userId = data.userId;
       localStorage.setItem(USER_KEY, userId);
       currentScript = data.script;
+      frozenScript = data.script;
       setModeBadge(data.providers);
       renderAxes(data.axes);
       await loadHistoryIntoChat();
@@ -327,14 +448,19 @@
       console.warn(err);
       const msg = String(err?.message || err);
       const isConfig = /SESSION_SECRET|misconfigured|503/.test(msg);
+      const isRateLimited = /^session 429:/.test(msg);
       setStatus(
-        isConfig
+        isRateLimited
+          ? "연습 시작 요청이 많습니다. 잠시 기다린 뒤 다시 시도해 주세요."
+          : isConfig
           ? "서버 설정 오류입니다. 관리자에게 알려 주세요."
           : "서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
       );
       appendMessage(
         "ai",
-        isConfig
+        isRateLimited
+          ? `<p>짧은 시간에 연습을 여러 번 시작해 잠시 제한되었어요. 잠시 기다린 뒤 새로고침해 주세요.</p>`
+          : isConfig
           ? `<p>세션 서버 설정이 필요합니다. 새로고침 후에도 계속되면 관리자에게 알려 주세요.</p>`
           : `<p>백엔드에 연결하지 못했습니다. 새로고침 후에도 계속되면 관리자에게 알려 주세요.</p>`,
         "시스템"
@@ -412,6 +538,7 @@
         previewUserRecording(blob, false);
       } else setStatus("녹음 데이터가 비어 있습니다.");
     };
+    frozenScript = currentScript;
     mediaRecorder.start();
     recording = true;
     btnRecord.setAttribute("aria-pressed", "true");
@@ -460,151 +587,203 @@
     );
   }
 
+  function renderSpeakingProfile(profile) {
+    if (!profile) {
+      return `<p>아직 프로필을 만들 녹음이 없어요.</p>`;
+    }
+    const explanation = profile.explanation || {};
+    const observation = explanation.observation || profile.observation || "";
+    const nextAction = explanation.nextAction || profile.nextAction || "";
+    const rec = profile.recommendation;
+    const related = (profile.related || []).map(row => `<li><strong>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</strong>
+      <p>${escapeHtml(row.question || '')}</p><p>${escapeHtml(row.goal)} · ${row.observed ? '반복 관찰에 해당' : '비교 대상 기록'}</p>
+      ${row.hasAudio ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(row.id)}">이 녹음 듣기</button>` : '<span>녹음 원본 없음 · 기록만 확인 가능</span>'}
+      ${row.hasAudio && row.spans?.length ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="play-span" data-take="${escapeHtml(row.id)}" data-start="${row.spans[0].start}" data-end="${row.spans[0].end}">관련 구간 듣기</button>` : ''}</li>`).join('');
+    const recommendationHtml = rec ? `<section class="practice-recommendation"><p class="feedback-card__kicker">지금 가장 추천하는 연습</p>
+      <h3>${escapeHtml(rec.title)}</h3><p>${escapeHtml(rec.reason)}</p><p>${escapeHtml(rec.purpose)}</p>
+      <p class="feedback-card__next">${escapeHtml(rec.instruction)}</p>
+      <button type="button" class="btn" data-action="start-recommendation" data-recommendation="${escapeHtml(rec.id)}">추천 연습 시작하기</button>
+      <details><summary>추천 근거 ${rec.eligibleCount}건 보기</summary><p>${escapeHtml(rec.limitation)}</p>
+      <p>비교 대상 ${rec.eligibleCount}건 · 반복 관찰에 해당 ${rec.observedCount}건</p><ul class="profile-evidence">${related || '<li>아직 비교 가능한 기록이 없어 기본 연습을 안내해요.</li>'}</ul></details></section>` : '';
+    const listens = (profile.listenTakeIds || [])
+      .map(
+        (id) =>
+          `<button type="button" class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(
+            id
+          )}">근거 녹음 듣기</button>`
+      )
+      .join("");
+    const items = (profile.items || [])
+      .map((item) => {
+        const score =
+          item.id === "pronunciation" && item.latestScore != null && item.count > 0
+            ? ` · 최근 ${escapeHtml(String(item.latestScore))}/5점`
+            : "";
+        return `<li><strong>${escapeHtml(item.label)}</strong> ${escapeHtml(item.basis || "")}${score}</li>`;
+      })
+      .join("");
+    return `
+      <section class="feedback-card speaking-profile">
+        <p class="feedback-card__title">내 말하기 프로필</p>
+        <p class="msg__note">${escapeHtml(profile.scopeNote || "")}</p>
+        <p class="feedback-card__kicker">${escapeHtml(profile.basisLabel || "")}</p>
+        ${profile.maintain ? `<p class="feedback-card__kicker">유지하면 좋은 점</p><p>${escapeHtml(profile.maintain)}</p>` : ''}
+        ${recommendationHtml}
+        <p class="feedback-card__kicker">${escapeHtml(profile.observationScope || "관찰한 점")}</p>
+        <p class="feedback-card__observe">${escapeHtml(observation)}</p>
+        ${
+          listens
+            ? `<p class="feedback-card__kicker">근거 녹음 듣기</p><p class="msg__actions">${listens}</p>`
+            : ""
+        }
+        <p class="feedback-card__kicker">다음 연습</p>
+        <p class="feedback-card__next">${escapeHtml(nextAction)}</p>
+        <ul class="profile-items">${items}</ul>
+      </section>
+    `;
+  }
+
+  function showSpeakingProfile() {
+    appendMessage("ai", renderSpeakingProfile(speakingProfile), "내 말하기 프로필");
+  }
+
+  async function startRecommendation(recommendationId) {
+    if (recording || pendingBlob || sending) { setStatus('준비 중인 녹음을 먼저 보내거나 취소한 뒤 추천 연습을 시작해 주세요.'); return; }
+    try {
+      const res = await fetch('/api/scripts/recommended', { ...fetchOpts, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recommendationId }) });
+      if (res.status === 409) { setStatus('새 기록에 맞춰 추천이 바뀌었어요. 최신 프로필에서 다시 선택해 주세요.'); showSpeakingProfile(); return; }
+      if (!res.ok) throw new Error('recommendation');
+      const data = await res.json();
+      if (recording || pendingBlob || sending) return;
+      currentScript = data.script;
+      frozenScript = data.script;
+      appendMessage('ai', scriptPromptHtml(data.script, data.prompt), 'AI 코치 · 추천 연습');
+    } catch { setStatus('추천 연습을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'); }
+  }
+
   function renderFeedbackCard(data) {
     const takeId = data.takeId;
     if (data.audio?.fullUrl) takeAudio.set(takeId, data.audio.fullUrl);
-
-    const obs = data.observations || {};
-    const measureBits = [];
-    if (obs.rate?.status === "valid") {
-      measureBits.push(
-        `속도 ${obs.rate.syllablesPerSec} 음절/초 <button type="button" class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(
+    const fb = data.feedback || {};
+    const notes = (fb.notes || [])
+      .map((n) => `<p class="msg__note">${escapeHtml(n)}</p>`)
+      .join("");
+    const observed = (fb.observations || [])
+      .map((line) => `<p class="feedback-card__observe">${escapeHtml(line)}</p>`)
+      .join("");
+    const canPlayFull = Boolean(data.audio?.fullUrl);
+    const listenBits = [];
+    if (canPlayFull) {
+      listenBits.push(
+        `<button type="button" class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(
           takeId
         )}">전체 녹음 듣기</button>`
       );
-    } else if (obs.rate?.reason) {
-      measureBits.push(`속도 보류: ${escapeHtml(obs.rate.reason)}`);
     }
-    if (obs.strength?.status === "valid") {
-      for (const w of obs.strength.words || []) {
-        if (w.status !== "valid") continue;
-        measureBits.push(
-          `「${escapeHtml(w.surface)}」 ${w.relativeDb} dB <button type="button" class="btn btn--ghost btn--tiny" data-action="play-span" data-take="${escapeHtml(
+    for (const item of canPlayFull ? fb.listens || [] : []) {
+      if (item.kind === "pause" && validListenSpan(item.start, item.end)) {
+        listenBits.push(
+          `<button type="button" class="btn btn--ghost btn--tiny" data-action="play-span" data-take="${escapeHtml(
             takeId
-          )}" data-start="${w.start}" data-end="${w.end}">이 구간 듣기</button>`
+          )}" data-start="${escapeHtml(String(item.start))}" data-end="${escapeHtml(
+            String(item.end)
+          )}">${escapeHtml(item.label || "잠깐 멈춘 부분 듣기")}</button>`
         );
-      }
-    } else if (obs.strength?.reason) {
-      measureBits.push(`강약 보류: ${escapeHtml(obs.strength.reason)}`);
-    }
-    if (obs.fluency?.status === "valid") {
-      measureBits.push(
-        `쉼 ${obs.fluency.pauseCount}회 · 비율 ${obs.fluency.pauseRatio}`
-      );
-      for (const p of (obs.fluency.internalPauses || []).slice(0, 2)) {
-        measureBits.push(
-          `녹음 중 ${p.duration}초 쉼 <button type="button" class="btn btn--ghost btn--tiny" data-action="play-span" data-take="${escapeHtml(
-            takeId
-          )}" data-start="${p.start}" data-end="${p.end}">이 구간 듣기</button>`
-        );
+      } else if (item.kind === "words" && Array.isArray(item.spans) && item.spans.length >= 2) {
+        const spans = item.spans.slice(0, 2);
+        if (spans.every((span) => span && validListenSpan(span.start, span.end) && span.surface)) {
+          listenBits.push(
+            `<button type="button" class="btn btn--ghost btn--tiny" data-action="play-pair" data-take="${escapeHtml(
+              takeId
+            )}" data-spans="${escapeHtml(JSON.stringify(spans.map((span) => ({
+              start: span.start,
+              end: span.end,
+            }))))}">${escapeHtml(item.label || pairListenLabel(spans[0].surface, spans[1].surface))}</button>`
+          );
+        }
       }
     }
-    if (obs.pitch?.status === "valid") {
-      const f0 = obs.pitch.f0?.mean != null ? `${obs.pitch.f0.mean} Hz` : "—";
-      const delta =
-        obs.pitch.endDeltaHz != null ? ` · 말끝 Δ ${obs.pitch.endDeltaHz} Hz` : "";
-      measureBits.push(
-        `F0 평균 ${f0}${delta} (${escapeHtml(obs.pitch.engine || "praat")})`
-      );
-    } else if (obs.pitch?.reason) {
-      measureBits.push(`F0 보류: ${escapeHtml(obs.pitch.reason)}`);
-    }
-    if (obs.intensityPraat?.status === "valid" && obs.intensityPraat.intensity?.mean != null) {
-      measureBits.push(
-        `세기 평균 ${obs.intensityPraat.intensity.mean} dB (${escapeHtml(
-          obs.intensityPraat.engine || "praat"
-        )})`
-      );
-    }
-    if (obs.formants?.vowels?.[0]?.f1 != null && obs.formants?.vowels?.[0]?.f2 != null) {
-      const v = obs.formants.vowels[0];
-      const approx = v.approximate ? " · 참고" : "";
-      measureBits.push(
-        `모음 F1 ${v.f1} Hz · F2 ${v.f2} Hz (${escapeHtml(
-          obs.formants.engine || ""
-        )}${approx})`
-      );
-    } else if (obs.formants?.status === "deferred" || obs.formants?.status === "held") {
-      measureBits.push(`모음: ${escapeHtml(obs.formants.reason || "보류")}`);
-    }
-
-    const clipsHtml = (data.clips || [])
+    const details = (fb.details || [])
       .map(
-        (c) =>
-          `<p class="msg__clip-note">${escapeHtml(c.label)}${
-            c.reason ? ` · ${escapeHtml(c.reason)}` : ""
-          }</p>
-           <audio controls preload="metadata" data-take="${escapeHtml(
-             takeId
-           )}" src="${escapeHtml(c.url)}"></audio>`
+        (d) =>
+          `<p class="msg__note"><strong>${escapeHtml(d.label)}</strong> ${escapeHtml(d.text || "")}</p>`
       )
       .join("");
 
-    const align = data.alignment;
-    let alignHtml = "";
-    if (align?.mode === "free") {
-      alignHtml = `<p class="msg__note">${escapeHtml(align.note || "자유답변 — 누락 판정 없음")}</p>`;
-    } else if (align && align.matchRate != null) {
-      alignHtml = `<p class="msg__note">일치율 ${(align.matchRate * 100).toFixed(0)}%
-        ${
-          align.misses?.length
-            ? ` · 누락: ${align.misses.map((m) => escapeHtml(m.surface)).join(", ")}`
-            : ""
-        }</p>`;
-    }
-
-    const etriNote =
-      data.etri?.status === "valid" && data.etri?.rawScore != null
-        ? `<p class="msg__etri"><strong>발음평가 ${escapeHtml(
-            String(data.etri.rawScore)
-          )}</strong> / 5 · 이 회차 대본 기준 (ETRI)</p>`
-        : data.etri?.status === "skipped"
-          ? `<p class="msg__note">발음평가 해당 없음 (자유답변)</p>`
-          : data.etri
-            ? `<p class="msg__note">발음평가 보류${
-                data.etri.reason ? ` — ${escapeHtml(data.etri.reason)}` : ""
-              }</p>`
-            : `<p class="msg__note">발음평가 보류</p>`;
-    const mockNote =
-      data.sttMode === "fallback" || data.sttProvider === "mock"
-        ? `<p class="msg__note">모의 전사 — 이력·축 해금 근거로 쓰지 않습니다.</p>`
-        : "";
-
-    const scriptLine = data.scriptText
-      ? `방금 읽은 대본 「${escapeHtml(data.scriptText)}」`
-      : `방금 답한 질문 「${escapeHtml(data.question || "")}」`;
-
     return `
-      <p class="msg__take">회차 ${escapeHtml(takeId)}</p>
-      <p class="msg__note">${scriptLine}</p>
-      <p>${escapeHtml(data.feedbackText || "분석 결과")}</p>
-      ${alignHtml}
-      <ul class="measure-list">${measureBits
-        .map((b) => `<li>${b}</li>`)
-        .join("")}</ul>
-      ${etriNote}
-      ${mockNote}
-      ${
-        data.transcript
-          ? `<p class="msg__note">전사: ${escapeHtml(data.transcript)}</p>`
-          : ""
-      }
-      ${clipsHtml || `<p class="msg__clip-note">구간 클립 없음</p>`}
-      ${
-        data.nextPrompt
-          ? `<hr class="msg__rule" /><div class="msg__next">${scriptPromptHtml(
-              data.nextScript,
-              data.nextPrompt
-            )}</div>`
-          : ""
-      }
-      <p class="msg__note">${escapeHtml(
-        data.mode === "live" || data.sttProvider === "elevenlabs"
-          ? "LIVE STT+코칭 · 이 회차 저장됨"
-          : data.mode === "partial"
-            ? "부분 LIVE · 이 회차 저장됨"
-            : "모의/폴백 모드"
-      )}</p>
+      <section class="feedback-card">
+        <p class="feedback-card__kicker">이번 연습</p>
+        <p class="feedback-card__title">${escapeHtml(fb.title || "이번 연습")}</p>
+        ${
+          fb.goalWord
+            ? `<p class="feedback-card__goal-word">목표 단어: ${escapeHtml(fb.goalWord)}</p>`
+            : ""
+        }
+        ${
+          fb.when
+            ? `<p class="feedback-card__when">녹음 시간 ${escapeHtml(fb.when)}</p>`
+            : ""
+        }
+        ${notes}
+        ${
+          observed
+            ? `<p class="feedback-card__kicker">이번에 관찰한 점</p>${observed}`
+            : ""
+        }
+        ${
+          fb.whyItMatters
+            ? `<p class="feedback-card__kicker">이 연습에서 중요한 이유</p><p class="feedback-card__why">${escapeHtml(
+                fb.whyItMatters
+              )}</p>`
+            : ""
+        }
+        ${
+          fb.pronunciation?.text
+            ? `<p class="feedback-card__pronounce">${escapeHtml(fb.pronunciation.text)}</p>`
+            : ""
+        }
+        <p class="feedback-card__kicker">다음 연습</p>
+        <p class="feedback-card__next">${escapeHtml(fb.nextAction || "다음 연습을 이어가 보세요.")}</p>
+        ${fb.comparison?.previousTakeId ? `<section class="practice-comparison"><p class="feedback-card__kicker">이전 녹음과 이번 녹음</p>
+          <p>${escapeHtml(fb.comparison.available ? fb.comparison.changes.join(' ') : '비교에 필요한 근거가 부족해 변화를 판단하지 않았어요.')}</p>
+          <p class="msg__actions">
+          ${fb.comparison.previousHasAudio ? `<button class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(fb.comparison.previousTakeId)}">이전 녹음 듣기</button>` : '<span>이전 녹음 원본 없음</span>'}
+          ${canPlayFull ? `<button class="btn btn--ghost btn--tiny" data-action="play-full" data-take="${escapeHtml(takeId)}">이번 녹음 듣기</button>` : ''}
+          ${fb.comparison.previousHasAudio && canPlayFull ? `<button class="btn btn--ghost btn--tiny" data-action="play-takes" data-before="${escapeHtml(fb.comparison.previousTakeId)}" data-take="${escapeHtml(takeId)}">두 녹음 이어 듣기</button>` : ''}
+          ${fb.comparison.previousHasAudio && canPlayFull && fb.comparison.previousSpans?.length && fb.comparison.currentSpans?.length ? `<button class="btn btn--ghost btn--tiny" data-action="play-take-segments" data-before="${escapeHtml(fb.comparison.previousTakeId)}" data-take="${escapeHtml(takeId)}" data-before-spans="${escapeHtml(JSON.stringify(fb.comparison.previousSpans))}" data-current-spans="${escapeHtml(JSON.stringify(fb.comparison.currentSpans))}">두 목표 구간 이어 듣기</button>` : ''}
+          <button class="btn btn--ghost btn--tiny" data-action="stop-audio">재생 정지</button></p></section>` : ''}
+        ${
+          fb.listenFor
+            ? `<p class="feedback-card__kicker">비교할 때 들을 점</p><p class="feedback-card__listen">${escapeHtml(
+                fb.listenFor
+              )}</p>`
+            : ""
+        }
+        ${
+          canPlayFull
+            ? ""
+            : `<p class="msg__note">이 회차의 녹음 파일이 남아 있지 않아 다시 들을 수 없어요.</p>`
+        }
+        ${
+          listenBits.length
+            ? `<p class="msg__actions">${listenBits.join("")}</p>`
+            : ""
+        }
+        ${
+          fb.showDetails
+            ? `<details class="feedback-card__details"><summary>내가 말한 내용 보기</summary>${details}</details>`
+            : ""
+        }
+        <p class="msg__actions">
+          <button type="button" class="btn btn--ghost btn--tiny" data-action="replay-script" data-take="${escapeHtml(
+            takeId
+          )}">${escapeHtml(fb.replayLabel || "같은 문장 다시 연습")}</button>
+          <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">${escapeHtml(
+            data.situation === "현장" || profile?.situation === "현장" ? "다른 대본 보기" : "다른 질문 연습"
+          )}</button>
+          <button type="button" class="btn btn--ghost btn--tiny" data-action="open-profile">내 말하기 프로필</button>
+        </p>
+      </section>
     `;
   }
 
@@ -615,40 +794,41 @@
       if (!res.ok) return;
       const hist = await res.json();
       renderAxes(hist.axes);
+      speakingProfile = hist.speakingProfile || speakingProfile;
       const takes = Array.isArray(hist.takes) ? hist.takes.slice(-5) : [];
       for (const t of takes) {
         if (t.hasAudio) {
           takeAudio.set(t.id, `/api/takes/${userId}/${t.id}/audio`);
         }
+        if (t.sentAt) {
+          appendMessage(
+            "user",
+            t.hasAudio
+              ? `<p>음성 메시지</p><audio controls preload="metadata" src="/api/takes/${encodeURIComponent(
+                  userId
+                )}/${encodeURIComponent(t.id)}/audio"></audio>`
+              : `<p>보낸 녹음</p><p class="msg__note">이 회차의 녹음 파일이 남아 있지 않아 다시 들을 수 없어요.</p>`,
+            "나",
+            t.id,
+            t.sentAt
+          );
+        }
         appendMessage(
           "ai",
           renderFeedbackCard({
             takeId: t.id,
-            feedbackText: t.feedbackText,
-            transcript: t.transcript,
-            scriptText: t.scriptText,
-            question: t.question,
-            observations: t.observations,
-            alignment: t.alignment,
-            etri: t.etri,
-            clips: t.clips,
-            mode: t.mode,
-            sttProvider: t.sttProvider,
+            createdAt: t.createdAt,
+            feedback: t.feedback,
             audio: t.hasAudio
               ? { takeId: t.id, fullUrl: `/api/takes/${userId}/${t.id}/audio` }
               : null,
           }),
-          `AI 코치 · 회차 ${t.id}`,
-          t.id
+          "지난 연습",
+          t.id,
+          t.repliedAt || t.createdAt
         );
       }
-      if (hist.habitSummary) {
-        appendMessage(
-          "ai",
-          `<p class="msg__note">누적 관찰: ${escapeHtml(hist.habitSummary)}</p>`,
-          "이력"
-        );
-      }
+      // Habit summary stays stored. The history screen uses practice feedback, not raw habit codes.
     } catch {
       /* ignore history load errors — new session still works */
     }
@@ -679,27 +859,20 @@
         );
         appendMessage(
           "ai",
-          `<p class="msg__take">회차 ${escapeHtml(takeId)}</p>
-           <p>재분석 실패 — ${escapeHtml(data.failedAt || "unknown")}: ${escapeHtml(
-             data.reason || data.error || res.statusText
-           )}</p>`,
+          `<p>이번 녹음을 다시 확인하지 못했어요.</p>`,
           "AI 코치"
         );
         return;
       }
       if (data.audio?.fullUrl) takeAudio.set(takeId, data.audio.fullUrl);
       renderAxes(data.axes);
+      if (data.speakingProfile) speakingProfile = data.speakingProfile;
       appendMessage(
         "ai",
-        renderFeedbackCard({
-          ...data,
-          feedbackText: data.reusedTranscript
-            ? "같은 회차 재분석 완료 (전사 재사용)."
-            : data.feedbackText,
-          transcript: data.transcript,
-        }),
-        `AI 코치 · 재분석 ${takeId}`,
-        takeId
+        renderFeedbackCard(data),
+        "다시 확인한 연습",
+        takeId,
+        data.repliedAt || new Date().toISOString()
       );
       setStatus("재분석 완료");
     } catch (err) {
@@ -709,20 +882,168 @@
     }
   }
 
-  async function playTakeSpan(takeId, start, end) {
-    const url = takeAudio.get(takeId) || `/api/takes/${userId}/${takeId}/audio`;
-    const audio = new Audio(url);
-    audio.currentTime = Math.max(0, Number(start) || 0);
-    const stopAt = Number(end);
-    await audio.play().catch(() => setStatus("재생 실패 — 파일을 확인하세요."));
-    if (Number.isFinite(stopAt)) {
+  let playGeneration = 0;
+  let activeAudio = null;
+  const playbackWaiters = new Set();
+
+  function validListenSpan(start, end) {
+    const from = Number(start);
+    const to = Number(end);
+    return Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to > from;
+  }
+
+  function pairListenLabel(first, second) {
+    const left = String(first || "").trim();
+    const right = String(second || "").trim();
+    if (!left || !right) return "";
+    const last = [...left].pop() || "";
+    const code = last.charCodeAt(0);
+    const batchim = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 !== 0 : false;
+    return `‘${left}’${batchim ? "과" : "와"} ‘${right}’ 이어 듣기`;
+  }
+
+  function takeAudioUrl(takeId) {
+    if (!takeId) return "";
+    if (takeAudio.has(takeId)) return takeAudio.get(takeId) || "";
+    if (!userId) return "";
+    return `/api/takes/${encodeURIComponent(userId)}/${encodeURIComponent(takeId)}/audio`;
+  }
+
+  function stopTakePlayback() {
+    playGeneration += 1;
+    for (const cancel of [...playbackWaiters]) cancel();
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio.removeAttribute("src");
+      activeAudio.load();
+      activeAudio = null;
+    }
+  }
+
+  function pauseOtherAudio(except) {
+    messagesEl.querySelectorAll("audio").forEach((node) => {
+      if (node !== except) node.pause();
+    });
+  }
+
+  function waitForMetadata(audio) {
+    if (audio.readyState >= 1) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const ok = () => {
+        cleanup();
+        resolve();
+      };
+      const bad = () => {
+        cleanup();
+        reject(new Error("audio"));
+      };
+      const cleanup = () => {
+        audio.removeEventListener("loadedmetadata", ok);
+        audio.removeEventListener("error", bad);
+        playbackWaiters.delete(bad);
+      };
+      playbackWaiters.add(bad);
+      audio.addEventListener("loadedmetadata", ok);
+      audio.addEventListener("error", bad);
+    });
+  }
+
+  async function originalAudioAvailable(url) {
+    if (!url) return false;
+    try {
+      const res = await fetch(url, { credentials: "same-origin" });
+      if (!res.ok) return false;
+      const type = String(res.headers.get("content-type") || "");
+      const buf = await res.arrayBuffer();
+      return buf.byteLength > 44 && type.includes("audio");
+    } catch {
+      return false;
+    }
+  }
+
+  function waitUntil(audio, end, generation) {
+    return new Promise((resolve) => {
+      const done = () => {
+        audio.removeEventListener("timeupdate", onTime);
+        audio.removeEventListener("ended", onTime);
+        audio.removeEventListener('error', done);
+        playbackWaiters.delete(done);
+        resolve();
+      };
+      playbackWaiters.add(done);
+      audio.addEventListener('error', done);
       const onTime = () => {
-        if (audio.currentTime >= stopAt) {
+        if (generation !== playGeneration || audio.ended || audio.currentTime >= end - 0.02) {
           audio.pause();
-          audio.removeEventListener("timeupdate", onTime);
+          done();
         }
       };
       audio.addEventListener("timeupdate", onTime);
+      audio.addEventListener("ended", onTime);
+    });
+  }
+
+  async function playTakeSpans(takeId, spans, { full = false, continuation = false } = {}) {
+    if (!continuation) stopTakePlayback();
+    pauseOtherAudio(null);
+    const generation = playGeneration;
+    const url = takeAudioUrl(takeId);
+    if (!url) {
+      setStatus("이 회차의 녹음 파일이 남아 있지 않아 다시 들을 수 없어요.");
+      return;
+    }
+    const audio = new Audio();
+    audio.preload = "auto";
+    activeAudio = audio;
+    audio.src = url;
+    try {
+      await waitForMetadata(audio);
+      if (generation !== playGeneration) return;
+      const duration = Number(audio.duration);
+      const queue = full
+        ? [{ start: 0, end: Number.isFinite(duration) && duration > 0 ? duration : Infinity }]
+        : spans;
+      if (!full && (!queue.length || queue.some((span) => !validListenSpan(span.start, span.end)))) {
+        throw new Error("span");
+      }
+      for (const span of queue) {
+        if (generation !== playGeneration) return;
+        let start = Math.max(0, Number(span.start) || 0);
+        let end = Number(span.end);
+        if (Number.isFinite(duration) && duration > 0) {
+          if (start >= duration) throw new Error("span");
+          start = Math.min(start, duration);
+          if (!Number.isFinite(end) || end > duration) end = duration;
+        }
+        if (!full && !(end > start)) throw new Error("span");
+        audio.currentTime = start;
+        await audio.play();
+        if (generation !== playGeneration) return;
+        await waitUntil(audio, end, generation);
+        if (audio.error) throw new Error('audio');
+      }
+      if (generation === playGeneration) setStatus(full ? "전체 녹음 재생" : "구간 재생");
+      return generation === playGeneration;
+    } catch {
+      if (generation !== playGeneration) return;
+      const originalOk = await originalAudioAvailable(url);
+      if (!originalOk) {
+        setStatus("이 회차의 녹음을 재생하지 못했어요.");
+        return;
+      }
+      setStatus(
+        full
+          ? "이 회차의 녹음을 재생하지 못했어요."
+          : "이 구간을 재생하지 못했어요. 전체 녹음으로 들어보세요."
+      );
+    }
+  }
+
+  async function playTakePair(before, current, beforeSpans = [], currentSpans = []) {
+    stopTakePlayback();
+    const generation = playGeneration;
+    if (await playTakeSpans(before, beforeSpans, { full: !beforeSpans.length, continuation: true }) && generation === playGeneration) {
+      await playTakeSpans(current, currentSpans, { full: !currentSpans.length, continuation: true });
     }
   }
 
@@ -732,7 +1053,7 @@
 
     const blob = pendingBlob;
     const localUrl = URL.createObjectURL(blob);
-    const frozenScript = currentScript;
+    const takeScript = frozenScript || currentScript;
     clearPending();
     sending = true;
     btnSend.disabled = true;
@@ -743,16 +1064,21 @@
       draftBubble = null;
     }
 
+    const sentAt = new Date().toISOString();
     appendMessage(
       "user",
       `<p>음성 메시지</p><audio controls preload="metadata" src="${localUrl}"></audio>`,
-      "나"
+      "나",
+      null,
+      sentAt
     );
 
     const pendingAi = appendMessage(
       "ai",
       `<p class="msg__pending">듣고 분석하는 중이에요…</p>`,
-      "AI 코치"
+      "AI 코치",
+      null,
+      sentAt
     );
 
     try {
@@ -766,10 +1092,16 @@
             : "webm";
       form.append("audio", blob, `take.${ext}`);
       form.append("userId", userId);
-      form.append("script", frozenScript?.answer || frozenScript?.scriptText || "");
-      form.append("scriptText", frozenScript?.answer || "");
-      form.append("scriptId", frozenScript?.id || "");
-      form.append("question", frozenScript?.question || "");
+      form.append("script", takeScript?.answer || takeScript?.scriptText || "");
+      form.append("scriptText", takeScript?.answer || "");
+      form.append("scriptId", takeScript?.id || "");
+      form.append("question", takeScript?.question || "");
+      if (takeScript?.practiceGoal) {
+        form.append("practiceGoal", JSON.stringify(takeScript.practiceGoal));
+      }
+      if (takeScript?.replayOfTakeId) {
+        form.append("replayOfTakeId", takeScript.replayOfTakeId);
+      }
       form.append("age", profile.age);
       form.append("job", profile.jobTitle || profile.job);
       form.append("jobId", profile.jobId || "");
@@ -780,18 +1112,15 @@
       if (profile.genderGroup) form.append("genderGroup", profile.genderGroup);
       form.append("situation", profile.situation);
       form.append("practiceMode", profile.practiceMode);
-      if (frozenScript?.searchSource) {
-        form.append("searchSource", JSON.stringify(frozenScript.searchSource));
+      if (takeScript?.searchSource) {
+        form.append("searchSource", JSON.stringify(takeScript.searchSource));
       }
-      if (frozenScript?.generationSource) {
-        form.append("generationSource", frozenScript.generationSource);
+      if (takeScript?.generationSource) {
+        form.append("generationSource", takeScript.generationSource);
       }
-      if (frozenScript?.corpus === "aihub:71592" && frozenScript?.searchSource?.caseId) {
+      if (takeScript?.corpus === "aihub:71592" && takeScript?.searchSource?.caseId) {
         form.append("corpus", "aihub:71592");
-        form.append("aihubCaseId", frozenScript.aihubCaseId || frozenScript.searchSource.caseId);
-      }
-      if (frozenScript?.strengthTargets) {
-        form.append("strengthTargets", JSON.stringify(frozenScript.strengthTargets));
+        form.append("aihubCaseId", takeScript.aihubCaseId || takeScript.searchSource.caseId);
       }
 
       const res = await fetch("/api/analyze", {
@@ -806,11 +1135,17 @@
       const data = await res.json();
       setModeBadge(data.providers);
       renderAxes(data.axes);
-      if (data.nextScript) currentScript = data.nextScript;
+      if (data.speakingProfile) speakingProfile = data.speakingProfile;
+      currentScript = takeScript;
+      frozenScript = takeScript;
 
       pendingAi.dataset.takeId = data.takeId;
       pendingAi.querySelector(".msg__body").innerHTML = renderFeedbackCard(data);
-      pendingAi.querySelector(".msg__label").textContent = `AI 코치 · 회차 ${data.takeId}`;
+      setMessageTime(pendingAi, "ai", "이번 연습 피드백", data.repliedAt || new Date().toISOString());
+      const userBubble = pendingAi.previousElementSibling;
+      if (userBubble?.classList.contains("msg--user") && data.sentAt) {
+        setMessageTime(userBubble, "user", "나", data.sentAt);
+      }
       setStatus("피드백 도착 · 이 회차 오디오는 이 카드에 고정됩니다.");
     } catch (err) {
       console.warn(err);
@@ -822,6 +1157,29 @@
       sending = false;
       btnSend.disabled = !pendingBlob;
       scrollToBottom();
+    }
+  }
+
+  async function replayTakeScript(takeId) {
+    if (!userId || !takeId) return;
+    try {
+      const res = await fetch("/api/scripts/replay", {
+        ...fetchOpts,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ takeId }),
+      });
+      if (!res.ok) throw new Error("replay failed");
+      const data = await res.json();
+      currentScript = data.script;
+      if (!pendingBlob && !recording) frozenScript = data.script;
+      const label =
+        data.script?.mode === "free" || profile?.practiceMode === "free"
+          ? "AI 코치 · 같은 질문"
+          : "AI 코치 · 같은 문장";
+      appendMessage("ai", scriptPromptHtml(data.script, data.prompt), label);
+    } catch {
+      setStatus("같은 연습을 다시 불러오지 못했습니다.");
     }
   }
 
@@ -848,14 +1206,18 @@
       if (!res.ok) throw new Error("next failed");
       const data = await res.json();
       currentScript = data.script;
-      appendMessage("ai", scriptPromptHtml(data.script, data.prompt), "AI 코치 · 다음 대본");
+      if (!pendingBlob && !recording) frozenScript = data.script;
+      appendMessage("ai", scriptPromptHtml(data.script, data.prompt), "AI 코치 · 연습");
     } catch (err) {
       setStatus("다음 대본을 가져오지 못했습니다.");
     }
   }
 
   async function playTts(text) {
-    setStatus("참고 발화 요청 중…");
+    stopTakePlayback();
+    pauseOtherAudio(null);
+    const generation = playGeneration;
+    setStatus("예시 음성 요청 중…");
     try {
       const res = await fetch("/api/tts", {
         ...fetchOpts,
@@ -865,14 +1227,16 @@
       });
       const data = await res.json();
       if (!data.ok) {
-        setStatus(data.message || data.reason || "참고 발화 준비 중");
+        setStatus(data.message || data.reason || "예시 음성 준비 중");
         return;
       }
       const audio = new Audio(data.url);
+      if (generation !== playGeneration) return;
+      activeAudio = audio;
       await audio.play();
-      setStatus("참고 발화 재생");
+      setStatus("예시 음성 재생");
     } catch {
-      setStatus("참고 발화 준비 중");
+      setStatus("예시 음성 준비 중");
     }
   }
 
@@ -881,35 +1245,66 @@
     if (!btn) return;
     const action = btn.getAttribute("data-action");
     if (action === "next-script") fetchNextScript();
+    if (action === 'start-recommendation') startRecommendation(btn.getAttribute('data-recommendation'));
+    if (action === 'play-takes') playTakePair(btn.getAttribute('data-before'), btn.getAttribute('data-take'));
+    if (action === 'play-take-segments') {
+      try { playTakePair(btn.getAttribute('data-before'), btn.getAttribute('data-take'), JSON.parse(btn.getAttribute('data-before-spans')), JSON.parse(btn.getAttribute('data-current-spans'))); }
+      catch { setStatus('비교할 구간을 불러오지 못했어요.'); }
+    }
+    if (action === 'stop-audio') stopTakePlayback();
+    if (action === "replay-script") replayTakeScript(btn.getAttribute("data-take"));
     if (action === "tts") playTts(btn.getAttribute("data-text") || "");
     if (action === "play-full") {
-      const takeId = btn.getAttribute("data-take");
-      playTakeSpan(takeId, 0, Infinity);
+      playTakeSpans(btn.getAttribute("data-take"), [], { full: true });
     }
+    if (action === "open-profile") showSpeakingProfile();
     if (action === "reanalyze") {
       reanalyzeTake(btn.getAttribute("data-take"));
     }
     if (action === "play-span") {
-      playTakeSpan(
-        btn.getAttribute("data-take"),
-        btn.getAttribute("data-start"),
-        btn.getAttribute("data-end")
-      );
+      playTakeSpans(btn.getAttribute("data-take"), [
+        {
+          start: btn.getAttribute("data-start"),
+          end: btn.getAttribute("data-end"),
+        },
+      ]);
+    }
+    if (action === "play-pair") {
+      let spans = [];
+      try {
+        spans = JSON.parse(btn.getAttribute("data-spans") || "[]");
+      } catch {
+        spans = [];
+      }
+      playTakeSpans(btn.getAttribute("data-take"), spans);
     }
   });
+
+  messagesEl.addEventListener(
+    "play",
+    (e) => {
+      if (!(e.target instanceof HTMLAudioElement)) return;
+      if (e.target !== activeAudio) stopTakePlayback();
+      pauseOtherAudio(e.target);
+    },
+    true
+  );
 
   axisList.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-axis]");
     if (!btn) return;
     const id = btn.getAttribute("data-axis");
+    const axis = window.__speechAxes?.axes?.[id];
     const hints = {
-      rate: "음절 수와 발화 시간이 확인된 녹음 1건이 필요합니다.",
-      clarity: "서로 다른 모음 2종 × 유효 녹음 2건. Praat 설치 시 F1·F2 측정.",
-      strength: "같은 녹음에서 유효 어절 2개(예: 예약/변경 과제).",
-      fluency: "두 구절 발화 + 쉼 분석 유효 1건.",
-      impression: "목표·참고음·대본이 맞는 비교 1건 — 참고 발화 준비 중일 수 있음.",
+      rate: "말한 길이와 내용이 확인된 녹음이 있으면 이 항목을 볼 수 있어요.",
+      clarity:
+        axis?.hint ||
+        "예시 답변을 소리 내어 읽으면 발음 평가를 받을 수 있어요.",
+      strength: "같은 녹음에서 두 단어를 비교할 수 있으면 이 항목을 볼 수 있어요.",
+      fluency: "말한 구간이 확인된 녹음이 있으면 이 항목을 볼 수 있어요.",
+      impression: axis?.hint || "목표 발화와 운율 비교는 준비 중이에요.",
     };
-    appendMessage("ai", `<p>${escapeHtml(hints[id] || "")}</p>`, "축 안내");
+    appendMessage("ai", `<p>${escapeHtml(hints[id] || "")}</p>`, "연습 항목");
   });
 
   profileForm.addEventListener("submit", (e) => {
@@ -960,6 +1355,7 @@
   loadOccupations();
 
   btnReset.addEventListener("click", resetToOnboarding);
+  btnSpeakingProfile?.addEventListener("click", showSpeakingProfile);
   btnRecord.addEventListener("click", () => {
     if (recording) stopRecording(false);
     else startRecording();
@@ -970,6 +1366,7 @@
     fileInput.value = "";
     if (!file) return;
     if (recording) stopRecording(true);
+    frozenScript = currentScript;
     setPendingBlob(file, "파일");
     previewUserRecording(file, true);
   });

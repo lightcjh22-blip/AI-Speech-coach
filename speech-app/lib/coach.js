@@ -3,6 +3,9 @@
  * Receives verified measures only; never invents confidence scores or arbitrary speed norms.
  */
 
+import { subjectParticle } from "./practiceGoals.js";
+import { objectParticle } from "./takeFeedback.js";
+
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.OPENAI_CHAT_MODEL || "gpt-4o-mini";
 
@@ -27,10 +30,27 @@ export function hasLiveLlm() {
  *   scriptPool?: string[]
  * }} input
  */
+const RAW_JARGON =
+  /\d+(\.\d+)?\s*(dB|Hz|음절\s*\/\s*초)|F0|F1|F2|\bRMS\b|\bheld\b|\bfallback\b|take_[a-z0-9]+/i;
+
+function withSafeFeedback(result, input) {
+  const text = String(result?.feedbackText || "");
+  if (text && !RAW_JARGON.test(text)) return result;
+  return { ...mockCoach(input), mode: result?.mode || "fallback" };
+}
+
 export async function generateFeedback(input) {
+  // Personalized facts and the next action have already been verified by the server.
+  // Keep counts and comparisons out of unrestricted text generation.
+  if (input.verifiedCoaching) {
+    const verified = input.verifiedCoaching;
+    return { feedbackText: [...verified.currentObservation, verified.purpose,
+      ...verified.comparison.changes, verified.nextAction].filter(Boolean).join('\n\n'),
+      habits: [], clips: [], mode: 'rules' };
+  }
   if (!hasLiveLlm()) return mockCoach(input);
   try {
-    return await liveCoach(input);
+    return withSafeFeedback(await liveCoach(input), input);
   } catch (err) {
     console.error("[coach] live failed, using fallback", err.message || err);
     return mockCoach(input);
@@ -58,13 +78,21 @@ async function liveCoach(input) {
 
   const system = `당신은 한국어 실무 스피치 코치입니다.
 규칙:
-- 한국어 2~4문장. 비교 가능한 변화 하나 + 다음 행동 하나.
-- 검증된 수치만 인용. '자신감 85점'·임의 기준 속도 금지.
-- 첫 회차·비교 근거 없으면 현재 관찰 하나로.
+- 순서는 관찰, 이 연습에서 그 관찰이 중요한 이유, 다음에 바꿀 점, 비교할 때 들을 점입니다.
+- 이번 연습 목표가 있으면 관찰을 그 목표에만 연결하세요. 목표가 없어도 실수나 실패로 단정하지 말고, 목표 정보가 없다거나 의도를 모른다는 개발자 문구를 쓰지 마세요.
+- 목표 달성, 강조 부족, 너무 빠른 말, 잘못된 발음, 자신감 부족, 낮은 유창성처럼 근거 없는 판정 문구를 쓰지 마세요.
+- 발음 점수와 단어 크기를 원인과 결과로 설명하지 마세요.
+- dB, Hz, 음절/초, F0, F1, F2, RMS, 내부 ID, held, fallback 같은 원시값·상태 코드를 쓰지 마세요.
+- 비교 기준이 없으면 '말이 너무 빠릅니다', '발음이 부정확합니다', '자신감이 낮습니다'라고 쓰지 마세요.
+- 두 어절의 세기 차이가 분명할 때만 어느 단어를 더 크게 말했는지 말하세요.
+- 자연스러운 쉼을 결점으로 단정하지 마세요.
+- '자신감 점수'나 임의의 속도 기준을 만들지 마세요.
 - JSON만 출력.
 스키마: {"feedbackText":string,"habits":string[],"clips":[{"start":number,"end":number,"label":string,"reason":string}]}`;
 
+  const statedGoal = String(input.practiceGoal?.title || input.profile?.goal || input.goal || "").trim();
   const user = `프로필: ${input.profile?.age || "?"}세 직군=${input.profile?.job || ""} 상황=${input.profile?.situation} 모드=${input.practiceMode || ""}
+목표: ${statedGoal || "(이번 회차에 저장된 연습 목표 없음. 실수로 단정하지 말 것)"}
 질문: ${input.question || ""}
 대본/기준: ${input.script || "(자유답변)"}
 전사: ${input.transcript}
@@ -166,7 +194,7 @@ function normalizeClips(clips, segments, words, observations) {
         start: w.start,
         end: w.end,
         label: `어절 「${w.surface}」`,
-        reason: `상대 ${w.relativeDb} dB`,
+        reason: "이 단어 소리",
       });
     }
   }
@@ -176,7 +204,7 @@ function normalizeClips(clips, segments, words, observations) {
       start: Math.max(0, pauses[0].start - 0.2),
       end: pauses[0].end + 0.2,
       label: "쉼 구간",
-      reason: `${pauses[0].duration}초 쉼`,
+      reason: "잠깐 멈춘 부분",
     });
   }
   if (out.length) return out.slice(0, 3);
@@ -211,46 +239,45 @@ function mockCoach(input) {
   const habits = [];
   let feedbackText = "";
 
-  if (obs.rate?.status === "valid") {
-    habits.push("속도 관찰");
-    feedbackText += `이번 발화 속도는 약 ${obs.rate.syllablesPerSec} 음절/초로 측정됐어요. `;
-  }
-  if (obs.strength?.status === "valid") {
+  const words = (obs.strength?.words || []).filter(
+    (w) => w?.status === "valid" && Number.isFinite(w.relativeDb)
+  );
+  if (obs.strength?.status === "valid" && words.length >= 2) {
     habits.push("강약");
-    const ws = (obs.strength.words || []).filter((w) => w.status === "valid");
-    if (ws.length >= 2) {
-      feedbackText += `같은 녹음에서 「${ws[0].surface}」(${ws[0].relativeDb} dB)와 「${ws[1].surface}」(${ws[1].relativeDb} dB) 상대 세기를 비교해 보세요. `;
+    const diff = words[0].relativeDb - words[1].relativeDb;
+    if (Math.abs(diff) >= 3) {
+      const louder = diff > 0 ? words[0] : words[1];
+      const quieter = diff > 0 ? words[1] : words[0];
+      feedbackText += `‘${quieter.surface}’보다 ‘${louder.surface}’${objectParticle(louder.surface)} 더 크게 말했어요. `;
     }
   }
-  if (obs.fluency?.status === "valid") {
-    habits.push("쉼");
-    feedbackText += `내부 쉼 ${obs.fluency.pauseCount}회(비율 ${obs.fluency.pauseRatio})가 확인됐습니다. 쉼이 늘었다는 사실만으로 유창성 악화로 단정하지 않습니다. `;
-  }
-  if (input.alignment?.mode === "read" && input.alignment.matchRate != null) {
-    habits.push("낭독 일치");
-    feedbackText += `대본 일치율 ${(input.alignment.matchRate * 100).toFixed(0)}%. `;
-    if (input.alignment.misses?.length) {
-      feedbackText += `누락 후보: ${input.alignment.misses.map((m) => m.surface).join(", ")}. `;
+  if (obs.fluency?.status === "valid") habits.push("쉼");
+  if (obs.rate?.status === "valid") habits.push("속도 관찰");
+  if (input.alignment?.mode === "read" && input.alignment.misses?.length) {
+    habits.push("낭독");
+    const misses = input.alignment.misses.map((m) => m.surface).filter(Boolean).slice(0, 3);
+    if (misses.length) {
+      const lastMiss = misses[misses.length - 1];
+      feedbackText += `대본의 ‘${misses.join("’, ‘")}’${subjectParticle(lastMiss)} 들리지 않았어요. `;
     }
   }
-  if (input.alignment?.mode === "free") {
-    feedbackText += "자유답변 모드라 예시 대본 누락 판정은 하지 않았습니다. ";
-  }
-  if (obs.formants?.status === "deferred") {
-    feedbackText += "모음 F1·F2 로컬 측정은 Praat 미설치로 보류 중입니다. ";
+  if (input.practiceMode === "free" || input.alignment?.mode === "free") {
+    feedbackText += "이번엔 내 말로 답한 내용이에요. ";
   }
   if (!feedbackText) {
-    feedbackText =
-      "측정 카드와 전사를 확인해 주세요. 다음 대본으로 이어가며 속도·쉼·강약 근거를 쌓아 보세요.";
+    feedbackText = "이번 녹음에서 확인된 내용으로 다음 연습을 이어가 볼게요. ";
   }
-  feedbackText += "다음엔 한 호흡으로 행동 문장만 또렷이 말해 보세요.";
-
-  if (input.habitSummary) {
-    feedbackText = `이전 기록(${input.habitSummary})을 참고해 볼게요. ` + feedbackText;
+  const goal = String(input.practiceGoal?.title || "").trim();
+  const reading = input.practiceMode !== "free" && input.alignment?.mode !== "free";
+  if (goal) {
+    feedbackText += `이번 연습은 ‘${goal}’예요. 다시 들을 때 그 연습이 어떻게 들렸는지 확인해 보세요. `;
   }
+  feedbackText += reading
+    ? "같은 문장을 다시 읽고, 다시 들을 때 세우고 싶은 말이 앞뒤보다 또렷한지 비교해 보세요."
+    : "같은 질문에 한 번 더 답하고, 다시 들을 때 전하고 싶은 말이 또렷한지 비교해 보세요.";
 
   return {
-    feedbackText,
+    feedbackText: feedbackText.trim(),
     habits: habits.slice(0, 4),
     clips: normalizeClips(null, input.segments, input.words, input.observations),
     mode: "fallback",

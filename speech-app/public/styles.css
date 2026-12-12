@@ -535,6 +535,56 @@ body {
   margin: 0.85rem 0;
 }
 
+.feedback-card__kicker {
+  margin: 0.7rem 0 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.feedback-card__title,
+.feedback-card__observe,
+.feedback-card__next {
+  margin: 0.15rem 0 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.feedback-card__title {
+  font-weight: 700;
+}
+
+.feedback-card__pronounce {
+  margin: 0.45rem 0 0;
+  font-size: 0.88rem;
+}
+
+.feedback-card__details {
+  margin: 0.7rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.feedback-card__details summary {
+  cursor: pointer;
+}
+
+.profile-items {
+  margin: 0.65rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.profile-items li {
+  margin: 0.2rem 0;
+}
+
+#btn-speaking-profile {
+  flex-shrink: 0;
+  align-self: center;
+}
+
 .measure-list {
   margin: 0.55rem 0 0;
   padding-left: 1.1rem;
@@ -587,6 +637,23 @@ body {
   flex-direction: column;
   gap: 0.85rem;
   scroll-behavior: smooth;
+}
+
+.chat-date {
+  align-self: center;
+  margin: 0.35rem 0;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+}
+
+.feedback-card__when {
+  margin: 0.15rem 0 0.55rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
 }
 
 .msg {
@@ -648,6 +715,46 @@ body {
   border-radius: 0 10px 10px 0;
   font-weight: 500;
   color: #f6f3df;
+}
+
+.practice-goal {
+  margin: 0 0 0.7rem;
+}
+
+.practice-goal__title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.practice-goal__instruction,
+.practice-goal__purpose {
+  margin: 0.28rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.msg__label-inline {
+  margin: 0.55rem 0 0.15rem;
+  font-size: 0.78rem;
+  color: var(--accent);
+}
+
+.goal-word {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.goal-break {
+  display: block;
+  height: 0.45rem;
+}
+
+.feedback-card__goal-word {
+  margin: 0.25rem 0 0;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .msg audio {
@@ -888,6 +995,22 @@ body {
   overflow-y: auto;
 }
 
+@media (max-width: 360px) {
+  .feedback-card__observe,
+  .feedback-card__next {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .feedback-card .btn--tiny {
+    margin: 0.2rem 0.2rem 0 0;
+  }
+
+  .radar-panel {
+    max-height: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .onboarding-step.is-enter-active,
   .onboarding-step.is-leave-active.is-leave-to-left,
@@ -899,8 +1022,15 @@ body {
 
 @font-face {
   font-family: "SM순명조";
-  src: url("/fonts/SMSUMyungJoStd.otf?v=20261211g") format("opentype");
+  src: url("/fonts/SMSUMyungJoStd.otf?v=20261212c") format("opentype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
+/* Personalized practice keeps one action visible; evidence can be expanded. */
+.practice-recommendation, .practice-comparison { margin: 1rem 0; padding: 1rem; border: 1px solid #b8a16a; border-radius: 12px; overflow-wrap: anywhere; }
+.practice-recommendation h3 { margin: .4rem 0; font-size: 1.05rem; }
+.practice-recommendation details { margin-top: .8rem; }
+.profile-evidence { padding-left: 1.2rem; }
+.profile-evidence li { padding: .5rem 0; }
+.practice-comparison .msg__actions { display: flex; flex-wrap: wrap; gap: .4rem; }

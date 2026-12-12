@@ -1,0 +1,15 @@
+import fs from 'node:fs/promises';
+import { buildSpeakingProfile } from '../lib/speakingProfile.js';
+import { buildTakeFeedback } from '../lib/takeFeedback.js';
+import { fixture, personas } from '../test/personalized-fixtures.js';
+const directory = new URL('../../docs/',import.meta.url);
+await fs.mkdir(directory,{recursive:true});
+const results=Object.fromEntries(Object.entries(personas).map(([name,takes])=>[name,buildSpeakingProfile(takes)]));
+const cases=Object.fromEntries([0,1,3,5,10].map(n=>[`${n}건`,buildSpeakingProfile(Array.from({length:n},(_,i)=>fixture(i)))]));
+const before=fixture(1,'speaking_pace',{sameTask:true}), after=fixture(2,'speaking_pace',{sameTask:true,rate:3});
+after.replayOfTakeId=before.id;
+cases.retry=buildTakeFeedback(after,{previousTakes:[before]});
+cases.failed=buildTakeFeedback({...fixture(1),status:'failed'});
+await fs.writeFile(new URL('personalized-examples.json',directory),JSON.stringify({kind:'fixed_test_data_not_live_audio',results,cases},null,2));
+const rows=Object.entries(results).map(([name,p])=>`| ${name} | ${p.recordingCount} | ${p.recommendation.eligibleCount} | ${p.recommendation.title} | ${p.recommendation.reason} | ${p.recommendation.instruction} |`);
+await fs.writeFile(new URL('personalized-examples.md',directory),'# 고정 데이터로 생성한 실제 프로그램 출력\n\n실제 사용자나 음성 API의 결과가 아닙니다. `node scripts/report-personalized.mjs`로 재생성합니다.\n\n| 사용자 | 유효 녹음 | 해당 항목 근거 | 추천 | 이유 | 방법 |\n|---|---:|---:|---|---|---|\n'+rows.join('\n')+'\n\n'+Object.entries(cases).map(([name,p])=>`## ${name}\n\n${p.recommendation?.reason || p.comparison?.changes.join(' ') || p.notes?.join(' ') || ''}\n\n${p.nextAction || ''}`).join('\n\n'));

@@ -19,8 +19,8 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@700;900&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261211g" />
-    <link rel="stylesheet" href="./opening.css?v=20261211g" />
+    <link rel="stylesheet" href="./styles.css?v=20261212e" />
+    <link rel="stylesheet" href="./opening.css?v=20261212e" />
   </head>
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
@@ -48,7 +48,7 @@
         <button type="button" id="opening-start" class="opening__start">탭하여 시작</button>
       </div>
       <audio id="opening-audio" src="/audio/opening.mp3" preload="auto"></audio>
-      <audio id="opening-snap" src="/audio/snap.mp3" preload="auto"></audio>
+      <audio id="opening-snap" src="/audio/snap.mp3?v=20261212e" preload="auto"></audio>
     </section>
 
     <!-- Onboarding -->
@@ -189,7 +189,7 @@
         <div class="chat-header__brand-wrap">
           <p class="chat-header__brand">취업 준비 스피치? 집에서 공짜로!</p>
           <p id="profile-summary" class="chat-header__meta"></p>
-          <p id="axes-summary" class="chat-header__axes">0/5축 열림 · 0%</p>
+          <p id="axes-summary" class="chat-header__axes">분석 가능한 항목 0개 / 5개</p>
           <p id="mode-badge" class="chat-header__mode" hidden></p>
         </div>
         <button type="button" id="btn-reset" class="btn btn--ghost" title="상황 다시 선택">상황</button>
@@ -198,6 +198,7 @@
       <div id="radar-panel" class="radar-panel" aria-label="축 진행">
         <svg id="radar-svg" class="radar-svg" viewBox="0 0 120 120" role="img" aria-label="다섯 축 레이더"></svg>
         <ul id="axis-list" class="axis-list"></ul>
+        <button type="button" id="btn-speaking-profile" class="btn btn--ghost btn--tiny">내 말하기 프로필</button>
       </div>
 
       <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -233,8 +234,8 @@
       </footer>
     </section>
 
-    <script src="./app.js?v=20261211g" defer></script>
-    <script src="./onboarding-steps.js?v=20261211g" defer></script>
-    <script src="./opening.js?v=20261211g" defer></script>
+    <script src="./app.js?v=20261212e" defer></script>
+    <script src="./onboarding-steps.js?v=20261212e" defer></script>
+    <script src="./opening.js?v=20261212e" defer></script>
   </body>
 </html>

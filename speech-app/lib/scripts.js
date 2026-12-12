@@ -3,6 +3,8 @@
  * Situations: 면접 | 현장. Interview modes: read | free.
  */
 
+import { questionsLookAlike } from "./practiceGoals.js";
+
 /** Banned meta lines that must never enter queue (generation or fallback). */
 export const BANNED_PHRASES = [
   "오늘 말씀은 다른 상황으로 이어서 드리겠습니다",
@@ -263,6 +265,16 @@ export function validateScriptCandidate(item, ctx) {
   const recent = ctx.recentAnswers || [];
   if (item?.answer && recent.some((r) => r && r === item.answer.trim())) {
     reasons.push("duplicate_recent");
+  }
+  if (String(item?.answer || "").includes("/") || String(item?.question || "").includes("/")) {
+    reasons.push("practice_marker");
+  }
+  const recentQuestions = ctx.recentQuestions || [];
+  if (
+    item?.question &&
+    recentQuestions.some((q) => questionsLookAlike(q, item.question))
+  ) {
+    reasons.push("duplicate_question");
   }
 
   if (ctx.situation === "현장" && item?.role && item.role !== "직원") {

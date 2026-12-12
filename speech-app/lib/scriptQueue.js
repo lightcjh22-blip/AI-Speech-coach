@@ -8,6 +8,7 @@
 import { scriptsFor, validateScriptCandidate, pickScript } from "./scripts.js";
 import { generateScripts } from "./scriptGen.js";
 import { jobQueueKey } from "./occupations.js";
+import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
 
 /** @type {Map<string, { items: object[], refill: Promise<void>|null, generation: number, priming: Promise<void>|null }>} */
 const queues = new Map();
@@ -34,20 +35,39 @@ function jobCtx(ctx = {}) {
     jobSource: ctx.jobSource,
     jobDuties: ctx.jobDuties,
     occupationHint: ctx.occupationHint,
+    lastGoalId: ctx.lastGoalId || null,
+    recentScripts: ctx.recentScripts || [],
   };
 }
 
 function stampFallback(fb, ctx) {
-  return {
-    ...fb,
-    jobTitle: ctx.jobTitle || ctx.job,
-    job: ctx.jobTitle || ctx.job,
-    jobId: ctx.jobId,
-    jobSource: ctx.jobSource,
-    jobDuties: ctx.jobDuties,
-    commonPractice: true,
-    practiceLabel: "공통 연습",
-  };
+  return attachPracticeGoal(
+    {
+      ...fb,
+      jobTitle: ctx.jobTitle || ctx.job,
+      job: ctx.jobTitle || ctx.job,
+      jobId: ctx.jobId,
+      jobSource: ctx.jobSource,
+      jobDuties: ctx.jobDuties,
+      commonPractice: true,
+      practiceLabel: "공통 연습",
+    },
+    { lastGoalId: ctx.lastGoalId }
+  );
+}
+
+function issueScript(item, ctx) {
+  return attachPracticeGoal(
+    {
+      ...item,
+      jobTitle: item.jobTitle || ctx.jobTitle,
+      job: item.jobTitle || item.job || ctx.jobTitle,
+      jobId: item.jobId || ctx.jobId || null,
+      jobSource: item.jobSource || ctx.jobSource || null,
+      jobDuties: item.jobDuties || ctx.jobDuties || null,
+    },
+    { lastGoalId: ctx.lastGoalId }
+  );
 }
 
 async function primeQueue(userId, situation, mode, key, q, ctx) {
@@ -68,6 +88,7 @@ async function primeQueue(userId, situation, mode, key, q, ctx) {
         experience: ctx.experience,
         focus: ctx.focus,
         recent: ctx.recentScripts || [],
+        lastGoalId: ctx.lastGoalId,
       });
       const current = queues.get(key);
       if (!current) return;
@@ -76,8 +97,13 @@ async function primeQueue(userId, situation, mode, key, q, ctx) {
           situation,
           mode,
           recentAnswers: current.items.map((i) => i.answer).filter(Boolean),
+          recentQuestions: [
+            ...current.items.map((i) => i.question),
+            ...(ctx.recentScripts || []).map((i) => i.question),
+          ].filter(Boolean),
         });
         if (!v.ok) continue;
+        if ((ctx.recentScripts || []).some((r) => questionsLookAlike(r.question, cand.question))) continue;
         if (current.items.length >= 3) break;
         current.items.push(cand);
       }
@@ -114,14 +140,7 @@ export async function nextSpoken(userId, situation, mode, ctx = {}) {
   if (q.items.length <= 1) {
     scheduleRefill(userId, situation, mode, key, q, jobs);
   }
-  return {
-    ...item,
-    jobTitle: item.jobTitle || jobs.jobTitle,
-    job: item.jobTitle || item.job || jobs.jobTitle,
-    jobId: item.jobId || jobs.jobId || null,
-    jobSource: item.jobSource || jobs.jobSource || null,
-    jobDuties: item.jobDuties || jobs.jobDuties || null,
-  };
+  return issueScript(item, jobs);
 }
 
 /**
@@ -131,7 +150,7 @@ export async function peekQueue(userId, situation, mode, jobTitle = "", ctx = {}
   const jobs = jobCtx({ ...ctx, jobTitle: jobTitle || ctx.jobTitle || ctx.job });
   const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle);
   await primeQueue(userId, situation, mode, key, q, jobs);
-  return q.items.map((i) => ({ ...i }));
+  return q.items.map((i) => issueScript(i, jobs));
 }
 
 function scheduleRefill(userId, situation, mode, key, q, ctx) {
@@ -152,6 +171,7 @@ function scheduleRefill(userId, situation, mode, key, q, ctx) {
         experience: ctx.experience,
         focus: ctx.focus,
         recent: q.items.concat(ctx.recentScripts || []).slice(-6),
+        lastGoalId: ctx.lastGoalId,
       });
       const current = queues.get(key);
       if (!current || current.generation !== generation) return;
@@ -161,8 +181,13 @@ function scheduleRefill(userId, situation, mode, key, q, ctx) {
           situation,
           mode,
           recentAnswers: current.items.map((i) => i.answer).filter(Boolean),
+          recentQuestions: [
+            ...current.items.map((i) => i.question),
+            ...(ctx.recentScripts || []).map((i) => i.question),
+          ].filter(Boolean),
         });
         if (!v.ok) continue;
+        if ((ctx.recentScripts || []).some((r) => questionsLookAlike(r.question, cand.question))) continue;
         if (current.items.length >= 3) break;
         current.items.push(cand);
       }

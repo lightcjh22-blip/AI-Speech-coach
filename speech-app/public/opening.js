@@ -10,6 +10,7 @@
     gatherMs: 1000,
     radarMs: 1000,
     liftMs: 400,
+    phraseHoldMs: 400,
     joinMs: 1000,
     snapMs: 150,
     sloganMs: 750,
@@ -56,13 +57,6 @@
 
   const SESSION_KEY = "speechOpeningSeen";
   const AXIS_ORDER = ["rate", "clarity", "strength", "fluency", "impression"];
-  const AXIS_LABELS = {
-    rate: "속도",
-    clarity: "발음·명료도",
-    strength: "성량·강약",
-    fluency: "유창성",
-    impression: "목표 발화와 운율 비교",
-  };
   const TARGET = [0.8, 0.65, 0.9, 0.7, 0.85];
   const BAR_COUNT = 24;
   const AXIS_BARS = [2, 7, 11, 16, 21];
@@ -99,6 +93,7 @@
       "--opening-gather": OPENING_TIMING.gatherMs,
       "--opening-radar": OPENING_TIMING.radarMs,
       "--opening-lift": OPENING_TIMING.liftMs,
+      "--opening-hold": OPENING_TIMING.phraseHoldMs,
       "--opening-join": OPENING_TIMING.joinMs,
       "--opening-snap": OPENING_TIMING.snapMs,
       "--opening-slogan": OPENING_TIMING.sloganMs,
@@ -115,11 +110,12 @@
     const gatherEnd = waveEnd + OPENING_TIMING.gatherMs;
     const radarEnd = gatherEnd + OPENING_TIMING.radarMs;
     const liftEnd = radarEnd + OPENING_TIMING.liftMs;
-    const joinEnd = liftEnd + OPENING_TIMING.joinMs;
+    const holdEnd = liftEnd + OPENING_TIMING.phraseHoldMs;
+    const joinEnd = holdEnd + OPENING_TIMING.joinMs;
     const snapEnd = joinEnd + OPENING_TIMING.snapMs;
     const sloganEnd = snapEnd + OPENING_TIMING.sloganMs;
     const fadeEnd = sloganEnd + OPENING_TIMING.fadeMs;
-    return { brightenEnd, waveEnd, gatherEnd, radarEnd, liftEnd, joinEnd, snapEnd, sloganEnd, fadeEnd };
+    return { brightenEnd, waveEnd, gatherEnd, radarEnd, liftEnd, holdEnd, joinEnd, snapEnd, sloganEnd, fadeEnd };
   }
 
   function setInert(on) {
@@ -326,31 +322,6 @@
       dot.setAttribute("r", "9");
       dot.dataset.axis = String(i);
       svg.appendChild(dot);
-
-      const [lx, ly] = axisPoint(i, 1.28, radius);
-      const label = document.createElementNS(ns, "text");
-      label.setAttribute("class", "opening__label");
-      label.setAttribute("x", String(lx));
-      label.setAttribute("y", String(ly));
-      label.setAttribute("text-anchor", i === 0 ? "middle" : lx < cx - 4 ? "end" : lx > cx + 4 ? "start" : "middle");
-      const text = AXIS_LABELS[id];
-      if (text.length > 6) {
-        const mid = Math.ceil(text.length / 2);
-        const splitAt = text.indexOf("·") > 0 ? text.indexOf("·") + 1 : text.indexOf(" ") > 0 ? text.indexOf(" ") : mid;
-        const t1 = document.createElementNS(ns, "tspan");
-        t1.setAttribute("x", String(lx));
-        t1.setAttribute("dy", "0");
-        t1.textContent = text.slice(0, splitAt).trim();
-        const t2 = document.createElementNS(ns, "tspan");
-        t2.setAttribute("x", String(lx));
-        t2.setAttribute("dy", "32");
-        t2.textContent = text.slice(splitAt).trim();
-        label.appendChild(t1);
-        label.appendChild(t2);
-      } else {
-        label.textContent = text;
-      }
-      svg.appendChild(label);
     });
 
     svg.querySelectorAll(".opening__grid").forEach(prepStroke);
@@ -481,8 +452,8 @@
     let tailOpacity = 1;
     let center = PHRASE_CENTER;
 
-    if (t >= m.liftEnd && t < m.joinEnd) {
-      const p = easeOutCubic((t - m.liftEnd) / OPENING_TIMING.joinMs);
+    if (t >= m.holdEnd && t < m.joinEnd) {
+      const p = easeOutCubic((t - m.holdEnd) / OPENING_TIMING.joinMs);
       malLeft = GLYPH_START.말 + (malApproach - GLYPH_START.말) * p;
       gyeolLeft = GLYPH_START.결 + (gyeolApproach - GLYPH_START.결) * p;
       eulScale = 1 - p;
@@ -636,6 +607,7 @@
       "is-gather",
       "is-radar",
       "is-lift",
+      "is-hold",
       "is-join",
       "is-snap",
       "is-slogan",
@@ -703,6 +675,13 @@
       liftRadar(liftP);
       setKeyOpacity(keyOpacityAt(t, m));
       renderWord(t, m);
+    } else if (t < m.holdEnd) {
+      setPhase("is-hold");
+      drawRadar(1);
+      applyDissolve(t, 0);
+      liftRadar(1);
+      setKeyOpacity(keyOpacityAt(t, m));
+      renderWord(m.liftEnd, m);
     } else if (t < m.joinEnd) {
       setPhase("is-join");
       drawRadar(1);

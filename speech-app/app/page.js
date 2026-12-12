@@ -54,7 +54,7 @@ export default function HomePage() {
           </button>
         </div>
         <audio id="opening-audio" src="/audio/opening.mp3" preload="auto" />
-        <audio id="opening-snap" src="/audio/snap.mp3" preload="auto" />
+        <audio id="opening-snap" src="/audio/snap.mp3?v=20261212e" preload="auto" />
       </section>
 
       <section
@@ -306,7 +306,7 @@ export default function HomePage() {
             </p>
             <p id="profile-summary" className="chat-header__meta" />
             <p id="axes-summary" className="chat-header__axes">
-              0/5축 열림 · 0%
+              분석 가능한 항목 0개 / 5개
             </p>
             <p id="mode-badge" className="chat-header__mode" hidden />
           </div>
@@ -329,6 +329,13 @@ export default function HomePage() {
             aria-label="다섯 축 레이더"
           />
           <ul id="axis-list" className="axis-list" />
+          <button
+            type="button"
+            id="btn-speaking-profile"
+            className="btn btn--ghost btn--tiny"
+          >
+            내 말하기 프로필
+          </button>
         </div>
 
         <div

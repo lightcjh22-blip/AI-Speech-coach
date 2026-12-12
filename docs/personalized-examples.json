@@ -1,0 +1,3882 @@
+{
+  "kind": "fixed_test_data_not_live_audio",
+  "results": {
+    "A": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "de1fd68e3b8db9c791ce",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "이 항목을 확인할 수 있는 5건 중 5건에서 핵심어보다 비교 단어의 세기가 컸어요. 서로 다른 과제에서 확인한 내용이에요.",
+        "reasonCode": "comparison_louder",
+        "evidenceLevel": "supported_pattern",
+        "sourceTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 5,
+        "observedCount": 5,
+        "independentTaskCount": 3,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:04:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 5건 기준",
+      "recordingCount": 5,
+      "selectedTakeIds": [
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "같은 대본에서 반복된 관찰",
+      "observation": "같은 대본에서 ‘확인하겠습니다’보다 ‘요청’을 더 크게 말했어요. 이 관찰이 2번 있었어요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "B": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "present",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "3ed76e21a799b2ec02ae",
+        "ruleVersion": 1,
+        "goalId": "meaningful_pause",
+        "exerciseId": "pause_actions",
+        "title": "한 문장 안에서 행동 나누기",
+        "instruction": "첫 번째 행동을 설명한 뒤 잠깐 쉬고, 두 번째 행동을 이어 말해 보세요.",
+        "purpose": "문장 사이에서 나누던 방법을 문장 안의 행동 순서에도 적용해요.",
+        "reason": "이 항목을 확인할 수 있는 5건 중 5건에서 지정한 경계의 쉼을 확인했어요. 서로 다른 과제에서 확인한 내용이에요.",
+        "reasonCode": "present",
+        "evidenceLevel": "supported_pattern",
+        "sourceTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 5,
+        "observedCount": 5,
+        "independentTaskCount": 3,
+        "limitation": "무음 외의 운율 경계는 이번 분석에 포함하지 않아요.",
+        "createdAt": "2026-12-12T00:04:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "문장을 나누어 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 3.4
+            }
+          ]
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "문장을 나누어 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 3.4
+            }
+          ]
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "문장을 나누어 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 3.4
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "문장을 나누어 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 3.4
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "문장을 나누어 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 3.4
+            }
+          ]
+        }
+      ],
+      "maintain": "경계를 확인할 수 있는 5건 중 5건에서 지정한 위치의 쉼을 확인했어요. 내용을 나누어 말할 때 활용해 보세요.",
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 5건 기준",
+      "recordingCount": 5,
+      "selectedTakeIds": [
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "최근 녹음에서 관찰한 점",
+      "observation": "‘확인하겠습니다’ 뒤에서 잠깐 쉬고 다음 내용을 이어 말했어요.",
+      "nextAction": "첫 번째 행동을 설명한 뒤 잠깐 쉬고, 두 번째 행동을 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "C": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "79acfdcdc818017c98fd",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "반복되는 말하기 특성을 단정할 근거는 아직 부족해요. 지금 방식에 맞는 기본 연습부터 해 보세요.",
+        "reasonCode": "basic_training",
+        "evidenceLevel": "insufficient",
+        "sourceTakeIds": [],
+        "observedTakeIds": [],
+        "eligibleCount": 0,
+        "observedCount": 0,
+        "independentTaskCount": 0,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:09:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "최근 녹음 10건 기준",
+      "recordingCount": 10,
+      "selectedTakeIds": [
+        "take_9",
+        "take_8",
+        "take_7",
+        "take_6",
+        "take_5",
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "최근 녹음에서 관찰한 점",
+      "observation": "최근 녹음에서 바로 비교할 차이는 아직 분명하지 않아요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 0건 기준",
+          "count": 0
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 0건 기준",
+          "count": 0
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 0건 기준",
+          "count": 0
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "D": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 6,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 6,
+          "sourceTakeIds": [
+            "take_5",
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 6,
+              "observedTakeIds": [
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_5",
+                "take_2"
+              ]
+            },
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 6,
+          "sourceTakeIds": [
+            "take_5",
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "primary_louder",
+              "observedCount": 1,
+              "observedTakeIds": [
+                "take_5"
+              ],
+              "independentTaskCount": 1,
+              "evidenceLevel": "single_observation",
+              "scope": "same_task"
+            },
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_5",
+                "take_2"
+              ]
+            },
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 6,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 6,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 6,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "a188e4d71034389a120e",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_space",
+        "title": "핵심어 앞에서 여유 두기",
+        "instruction": "표시된 핵심어 앞에서 잠깐 여유를 두고 핵심어를 이어 읽어 보세요.",
+        "purpose": "중요한 내용을 표현하는 다른 방법을 연습해요.",
+        "reason": "가장 최근에 확인한 단어 세기나 목표 구간의 관찰을 바탕으로, 이번에는 다른 표현 방법을 연습해 보세요. 아직 반복되는 습관으로 판단하지 않아요.",
+        "reasonCode": "basic_training",
+        "evidenceLevel": "single_observation",
+        "sourceTakeIds": [
+          "take_5",
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [],
+        "eligibleCount": 6,
+        "observedCount": 0,
+        "independentTaskCount": 3,
+        "limitation": "세기 차이는 강조 성공 점수가 아니에요.",
+        "createdAt": "2026-12-12T00:05:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_5",
+          "createdAt": "2026-12-12T00:05:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 6건 기준",
+      "recordingCount": 6,
+      "selectedTakeIds": [
+        "take_5",
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "같은 대본에서 반복된 관찰",
+      "observation": "같은 대본에서 ‘확인하겠습니다’보다 ‘요청’을 더 크게 말했어요. 이 관찰이 2번 있었어요.",
+      "nextAction": "표시된 핵심어 앞에서 잠깐 여유를 두고 핵심어를 이어 읽어 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 6건 기준",
+          "count": 6
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 6건 기준",
+          "count": 6
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 6건 기준",
+          "count": 6
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "E": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 10,
+          "sourceTakeIds": [
+            "take_9",
+            "take_8",
+            "take_7",
+            "take_6",
+            "take_5",
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 1,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 10,
+              "observedTakeIds": [
+                "take_9",
+                "take_8",
+                "take_7",
+                "take_6",
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 1,
+              "evidenceLevel": "supported_pattern",
+              "scope": "same_task"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_9",
+                "take_8",
+                "take_7",
+                "take_6",
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 10,
+          "sourceTakeIds": [
+            "take_9",
+            "take_8",
+            "take_7",
+            "take_6",
+            "take_5",
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 1,
+          "patterns": [
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 10,
+              "observedTakeIds": [
+                "take_9",
+                "take_8",
+                "take_7",
+                "take_6",
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 1,
+              "evidenceLevel": "supported_pattern",
+              "scope": "same_task"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_9",
+                "take_8",
+                "take_7",
+                "take_6",
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "65f9a02cd9df4dc102fe",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "이 항목을 확인할 수 있는 10건 중 10건에서 핵심어보다 비교 단어의 세기가 컸어요. 같은 과제에서 확인한 내용이에요.",
+        "reasonCode": "comparison_louder",
+        "evidenceLevel": "supported_pattern",
+        "sourceTakeIds": [
+          "take_9",
+          "take_8",
+          "take_7",
+          "take_6",
+          "take_5",
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_9",
+          "take_8",
+          "take_7",
+          "take_6",
+          "take_5",
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 10,
+        "observedCount": 10,
+        "independentTaskCount": 1,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:09:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_9",
+          "createdAt": "2026-12-12T00:09:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_8",
+          "createdAt": "2026-12-12T00:08:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_7",
+          "createdAt": "2026-12-12T00:07:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_6",
+          "createdAt": "2026-12-12T00:06:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_5",
+          "createdAt": "2026-12-12T00:05:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "최근 녹음 10건 기준",
+      "recordingCount": 10,
+      "selectedTakeIds": [
+        "take_9",
+        "take_8",
+        "take_7",
+        "take_6",
+        "take_5",
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "같은 대본에서 반복된 관찰",
+      "observation": "같은 대본에서 ‘확인하겠습니다’보다 ‘주문’을 더 크게 말했어요. 이 관찰이 10번 있었어요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 10건 기준",
+          "count": 10
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 10건 기준",
+          "count": 10
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 10건 기준",
+          "count": 10
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "F": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "free:상황일에서어떻게대응하시겠어요",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "free:상황영에서어떻게대응하시겠어요",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "free:상황이에서어떻게대응하시겠어요",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "self_review",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "free:상황일에서어떻게대응하시겠어요",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "free:상황영에서어떻게대응하시겠어요",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "free:상황이에서어떻게대응하시겠어요",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        }
+      ],
+      "recommendation": {
+        "id": "ed730814116a585e0674",
+        "ruleVersion": 1,
+        "goalId": "answer_first",
+        "exerciseId": "answer_reason",
+        "title": "답 한 문장, 이유 한 문장",
+        "instruction": "질문에 대한 답을 먼저 한 문장으로 말하고, 다음 문장에 이유나 경험을 하나 덧붙여 보세요.",
+        "purpose": "듣는 사람이 답의 방향을 먼저 알 수 있게 구성해요.",
+        "reason": "반복되는 말하기 특성을 단정할 근거는 아직 부족해요. 지금 방식에 맞는 기본 연습부터 해 보세요.",
+        "reasonCode": "basic_training",
+        "evidenceLevel": "single_observation",
+        "sourceTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [],
+        "eligibleCount": 5,
+        "observedCount": 0,
+        "independentTaskCount": 3,
+        "limitation": "결론 포함 여부는 자동 채점하지 않아요.",
+        "createdAt": "2026-12-12T00:04:00.000Z",
+        "practiceMode": "free"
+      },
+      "related": [
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "결론부터 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": []
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "결론부터 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": []
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "결론부터 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": []
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "결론부터 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": []
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "결론부터 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": []
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 5건 기준",
+      "recordingCount": 5,
+      "selectedTakeIds": [
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "최근 녹음에서 관찰한 점",
+      "observation": "첫 문장으로 들린 말은 ‘문제를 먼저 확인하겠습니다.’예요. 질문에 대한 생각이 먼저 나왔는지 직접 확인해 보세요.",
+      "nextAction": "질문에 대한 답을 먼저 한 문장으로 말하고, 다음 문장에 이유나 경험을 하나 덧붙여 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "G": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "confirmed",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "6ccb3fdb1189b80b6132",
+        "ruleVersion": 1,
+        "goalId": "reading_completeness",
+        "exerciseId": "read_phrase",
+        "title": "핵심 표현을 포함한 구절 다시 읽기",
+        "instruction": "표시된 단어가 들어 있는 구절을 먼저 읽고, 이어서 전체 문장을 읽어 보세요.",
+        "purpose": "전하고 싶은 표현을 끝까지 말하는 연습이에요.",
+        "reason": "이 항목을 확인할 수 있는 5건 중 5건에서 목표 표현의 전사 결과가 반복되었어요. 서로 다른 과제에서 확인한 내용이에요.",
+        "reasonCode": "confirmed",
+        "evidenceLevel": "supported_pattern",
+        "sourceTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 5,
+        "observedCount": 5,
+        "independentTaskCount": 3,
+        "limitation": "전사에 없다고 발음 누락을 확정하지 않아요.",
+        "createdAt": "2026-12-12T00:04:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 끝까지 읽기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": []
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 끝까지 읽기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": []
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 끝까지 읽기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": []
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 끝까지 읽기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": []
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 끝까지 읽기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": []
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 5건 기준",
+      "recordingCount": 5,
+      "selectedTakeIds": [
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "최근 녹음에서 관찰한 점",
+      "observation": "최근 녹음에서 바로 비교할 차이는 아직 분명하지 않아요.",
+      "nextAction": "표시된 단어가 들어 있는 구절을 먼저 읽고, 이어서 전체 문장을 읽어 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    }
+  },
+  "cases": {
+    "0건": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "9cd989727e77b752923e",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "반복되는 말하기 특성을 단정할 근거는 아직 부족해요. 지금 방식에 맞는 기본 연습부터 해 보세요.",
+        "reasonCode": "basic_training",
+        "evidenceLevel": "insufficient",
+        "sourceTakeIds": [],
+        "observedTakeIds": [],
+        "eligibleCount": 0,
+        "observedCount": 0,
+        "independentTaskCount": 0,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": null,
+        "practiceMode": "read"
+      },
+      "related": [],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "첫 연습 안내",
+      "recordingCount": 0,
+      "selectedTakeIds": [],
+      "observationScope": "첫 연습",
+      "observation": "아직 반영할 녹음이 없어요. 예시 답변을 소리 내어 읽거나 질문에 답해 보세요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 0건 기준",
+          "count": 0
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 0건 기준",
+          "count": 0
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 0건 기준",
+          "count": 0
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "1건": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 1,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 1,
+          "sourceTakeIds": [
+            "take_0"
+          ],
+          "independentTaskCount": 1,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 1,
+              "observedTakeIds": [
+                "take_0"
+              ],
+              "independentTaskCount": 1,
+              "evidenceLevel": "single_observation",
+              "scope": "same_task"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 1,
+          "sourceTakeIds": [
+            "take_0"
+          ],
+          "independentTaskCount": 1,
+          "patterns": [
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 1,
+              "observedTakeIds": [
+                "take_0"
+              ],
+              "independentTaskCount": 1,
+              "evidenceLevel": "single_observation",
+              "scope": "same_task"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 1,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 1,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 1,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "a9f45080836d6259b464",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "가장 최근에 확인한 단어 세기나 목표 구간의 관찰을 바탕으로, 이번에는 다른 표현 방법을 연습해 보세요. 아직 반복되는 습관으로 판단하지 않아요.",
+        "reasonCode": "basic_training",
+        "evidenceLevel": "single_observation",
+        "sourceTakeIds": [
+          "take_0"
+        ],
+        "observedTakeIds": [],
+        "eligibleCount": 1,
+        "observedCount": 0,
+        "independentTaskCount": 1,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:00:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": false,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 1건 기준",
+      "recordingCount": 1,
+      "selectedTakeIds": [
+        "take_0"
+      ],
+      "observationScope": "최근 녹음에서 관찰한 점",
+      "observation": "‘확인하겠습니다’보다 ‘주문’을 더 크게 말했어요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 1건 기준",
+          "count": 1
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 1건 기준",
+          "count": 1
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 1건 기준",
+          "count": 1
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "3건": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 3,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 3,
+          "sourceTakeIds": [
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 3,
+              "observedTakeIds": [
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "emerging_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            },
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 3,
+          "sourceTakeIds": [
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 3,
+              "observedTakeIds": [
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "emerging_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            },
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_0"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 3,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 3,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 3,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "f8436775ec4c0a20f852",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "이 항목을 확인할 수 있는 3건 중 3건에서 핵심어보다 비교 단어의 세기가 컸어요. 서로 다른 과제에서 확인한 내용이에요.",
+        "reasonCode": "comparison_louder",
+        "evidenceLevel": "emerging_pattern",
+        "sourceTakeIds": [
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 3,
+        "observedCount": 3,
+        "independentTaskCount": 3,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:02:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 3건 기준",
+      "recordingCount": 3,
+      "selectedTakeIds": [
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "최근 녹음에서 관찰한 점",
+      "observation": "‘확인하겠습니다’보다 ‘재고’를 더 크게 말했어요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 3건 기준",
+          "count": 3
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 3건 기준",
+          "count": 3
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 3건 기준",
+          "count": 3
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "5건": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 5,
+          "sourceTakeIds": [
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 5,
+              "observedTakeIds": [
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_4",
+                "take_1"
+              ]
+            },
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_2"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 5,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "de1fd68e3b8db9c791ce",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "이 항목을 확인할 수 있는 5건 중 5건에서 핵심어보다 비교 단어의 세기가 컸어요. 서로 다른 과제에서 확인한 내용이에요.",
+        "reasonCode": "comparison_louder",
+        "evidenceLevel": "supported_pattern",
+        "sourceTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 5,
+        "observedCount": 5,
+        "independentTaskCount": 3,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:04:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "현재 녹음 5건 기준",
+      "recordingCount": 5,
+      "selectedTakeIds": [
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "같은 대본에서 반복된 관찰",
+      "observation": "같은 대본에서 ‘확인하겠습니다’보다 ‘요청’을 더 크게 말했어요. 이 관찰이 2번 있었어요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 5건 기준",
+          "count": 5
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "10건": {
+      "evidence": [
+        {
+          "featureId": "pronunciation",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "rate",
+          "eligibleCount": 10,
+          "sourceTakeIds": [
+            "take_9",
+            "take_8",
+            "take_7",
+            "take_6",
+            "take_5",
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "available",
+              "observedCount": 10,
+              "observedTakeIds": [
+                "take_9",
+                "take_8",
+                "take_7",
+                "take_6",
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_9",
+                "take_6",
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_8",
+                "take_5",
+                "take_2"
+              ]
+            },
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_7",
+                "take_4",
+                "take_1"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_strength",
+          "eligibleCount": 10,
+          "sourceTakeIds": [
+            "take_9",
+            "take_8",
+            "take_7",
+            "take_6",
+            "take_5",
+            "take_4",
+            "take_3",
+            "take_2",
+            "take_1",
+            "take_0"
+          ],
+          "independentTaskCount": 3,
+          "patterns": [
+            {
+              "pattern": "comparison_louder",
+              "observedCount": 10,
+              "observedTakeIds": [
+                "take_9",
+                "take_8",
+                "take_7",
+                "take_6",
+                "take_5",
+                "take_4",
+                "take_3",
+                "take_2",
+                "take_1",
+                "take_0"
+              ],
+              "independentTaskCount": 3,
+              "evidenceLevel": "supported_pattern",
+              "scope": "multiple_tasks"
+            }
+          ],
+          "heldCount": 0,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": [
+            {
+              "key": "read:먼저주문내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_9",
+                "take_6",
+                "take_3",
+                "take_0"
+              ]
+            },
+            {
+              "key": "read:먼저재고내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_8",
+                "take_5",
+                "take_2"
+              ]
+            },
+            {
+              "key": "read:먼저요청내역을확인하겠습니다이후상황을담당자에게전달하겠습니다",
+              "sourceTakeIds": [
+                "take_7",
+                "take_4",
+                "take_1"
+              ]
+            }
+          ]
+        },
+        {
+          "featureId": "target_pause",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "target_reading",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        },
+        {
+          "featureId": "answer_first",
+          "eligibleCount": 0,
+          "sourceTakeIds": [],
+          "independentTaskCount": 0,
+          "patterns": [],
+          "heldCount": 10,
+          "analysisVersion": 1,
+          "limitations": [
+            "관찰되지 않은 음성 특성이나 말하기 능력을 판정하지 않아요."
+          ],
+          "comparisonGroups": []
+        }
+      ],
+      "recommendation": {
+        "id": "f8b36090330b6f768db3",
+        "ruleVersion": 1,
+        "goalId": "keyword_emphasis",
+        "exerciseId": "keyword_length",
+        "title": "중요한 행동을 여유 있게 말하기",
+        "instruction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+        "purpose": "목소리 크기 외에도 중요한 말을 표현하는 방법을 경험해요.",
+        "reason": "이 항목을 확인할 수 있는 10건 중 10건에서 핵심어보다 비교 단어의 세기가 컸어요. 서로 다른 과제에서 확인한 내용이에요.",
+        "reasonCode": "comparison_louder",
+        "evidenceLevel": "supported_pattern",
+        "sourceTakeIds": [
+          "take_9",
+          "take_8",
+          "take_7",
+          "take_6",
+          "take_5",
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "observedTakeIds": [
+          "take_9",
+          "take_8",
+          "take_7",
+          "take_6",
+          "take_5",
+          "take_4",
+          "take_3",
+          "take_2",
+          "take_1",
+          "take_0"
+        ],
+        "eligibleCount": 10,
+        "observedCount": 10,
+        "independentTaskCount": 3,
+        "limitation": "길이 변화나 강조 성공은 자동 판정하지 않아요.",
+        "createdAt": "2026-12-12T00:09:00.000Z",
+        "practiceMode": "read"
+      },
+      "related": [
+        {
+          "id": "take_9",
+          "createdAt": "2026-12-12T00:09:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_8",
+          "createdAt": "2026-12-12T00:08:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_7",
+          "createdAt": "2026-12-12T00:07:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_6",
+          "createdAt": "2026-12-12T00:06:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_5",
+          "createdAt": "2026-12-12T00:05:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_4",
+          "createdAt": "2026-12-12T00:04:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_3",
+          "createdAt": "2026-12-12T00:03:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_2",
+          "createdAt": "2026-12-12T00:02:00.000Z",
+          "question": "상황 2에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_1",
+          "createdAt": "2026-12-12T00:01:00.000Z",
+          "question": "상황 1에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        },
+        {
+          "id": "take_0",
+          "createdAt": "2026-12-12T00:00:00.000Z",
+          "question": "상황 0에서 어떻게 대응하시겠어요?",
+          "goal": "중요한 단어 살려 말하기",
+          "hasAudio": false,
+          "observed": true,
+          "spans": [
+            {
+              "start": 2.3,
+              "end": 2.6999999999999997
+            },
+            {
+              "start": 0.8999999999999999,
+              "end": 1.2999999999999998
+            }
+          ]
+        }
+      ],
+      "maintain": null,
+      "scopeNote": "이 프로필은 지금 브라우저 세션에 저장된 내 녹음만 사용해요. 새로고침해도 같은 세션이면 같은 기록이 보여요.",
+      "basisLabel": "최근 녹음 10건 기준",
+      "recordingCount": 10,
+      "selectedTakeIds": [
+        "take_9",
+        "take_8",
+        "take_7",
+        "take_6",
+        "take_5",
+        "take_4",
+        "take_3",
+        "take_2",
+        "take_1",
+        "take_0"
+      ],
+      "observationScope": "같은 대본에서 반복된 관찰",
+      "observation": "같은 대본에서 ‘확인하겠습니다’보다 ‘주문’을 더 크게 말했어요. 이 관찰이 4번 있었어요.",
+      "nextAction": "표시된 핵심어를 평소보다 조금 길게 읽고, 나머지는 자연스럽게 이어 말해 보세요.",
+      "listenTakeIds": [],
+      "items": [
+        {
+          "id": "pronunciation",
+          "label": "발음평가",
+          "basis": "대본 읽기 0건 기준",
+          "count": 0,
+          "latestScore": null
+        },
+        {
+          "id": "vowels",
+          "label": "모음 비교",
+          "basis": "모음 비교 근거 없음",
+          "count": 0
+        },
+        {
+          "id": "rate",
+          "label": "속도",
+          "basis": "속도 10건 기준",
+          "count": 10
+        },
+        {
+          "id": "strength",
+          "label": "성량·강약",
+          "basis": "성량·강약 10건 기준",
+          "count": 10
+        },
+        {
+          "id": "fluency",
+          "label": "유창성",
+          "basis": "유창성 10건 기준",
+          "count": 10
+        },
+        {
+          "id": "impression",
+          "label": "목표 발화와 운율 비교",
+          "basis": "준비 중",
+          "count": 0,
+          "preparing": true
+        }
+      ]
+    },
+    "retry": {
+      "comparison": {
+        "available": true,
+        "previousTakeId": "take_1",
+        "previousHasAudio": false,
+        "currentHasAudio": false,
+        "changes": [
+          "같은 문장을 이전보다 천천히 읽었어요. 두 녹음에서 내용을 따라 듣기 편한 쪽을 비교해 보세요."
+        ],
+        "previousSpans": [],
+        "currentSpans": []
+      },
+      "title": "이번 연습 · 서두르지 않고 말하기",
+      "practiceTitle": "이번 연습 · 서두르지 않고 말하기",
+      "when": "12월 12일 09:02",
+      "observations": [
+        "이전 같은 문장 녹음보다 조금 더 천천히 말한 쪽으로 들릴 수 있어요. 느린 말이 항상 더 좋다는 뜻은 아니에요."
+      ],
+      "whyItMatters": "듣는 사람이 내용을 따라올 수 있게 말하는 연습이에요.",
+      "listens": [],
+      "nextAction": "같은 문장을 다시 읽으면서 문장 끝까지 서두르지 말고 말해 보세요.",
+      "listenFor": "",
+      "goal": "서두르지 않고 말하기",
+      "practiceGoal": {
+        "version": 2,
+        "id": "speaking_pace",
+        "title": "서두르지 않고 말하기",
+        "instruction": "문장을 빨리 끝내려고 하지 말고, 듣는 사람이 내용을 따라올 수 있도록 차분하게 말해 보세요.",
+        "purpose": "듣는 사람이 내용을 따라올 수 있게 말하는 연습이에요.",
+        "relatedAxis": "rate",
+        "evaluationMode": "assisted",
+        "targets": [],
+        "phraseBoundary": null,
+        "scriptId": "script_0",
+        "measurable": true,
+        "selectionReason": {
+          "type": "content_expression",
+          "description": "답변에서 전달할 행동이나 핵심 내용을 담은 실제 표현"
+        }
+      },
+      "goalWord": null,
+      "replayLabel": "같은 문장 다시 연습",
+      "otherLabel": "다른 질문 연습",
+      "pronunciation": {
+        "kind": "missing",
+        "text": "이번에는 발음 평가 결과를 받지 못했어요."
+      },
+      "notes": [],
+      "details": [
+        {
+          "label": "대본",
+          "text": "먼저 주문 내역을 확인하겠습니다. 이후 상황을 담당자에게 전달하겠습니다."
+        },
+        {
+          "label": "내가 말한 내용",
+          "text": "먼저 주문 내역을 확인하겠습니다. 이후 상황을 담당자에게 전달하겠습니다."
+        }
+      ],
+      "showDetails": true
+    },
+    "failed": {
+      "comparison": {
+        "available": false,
+        "previousTakeId": null,
+        "previousHasAudio": false,
+        "currentHasAudio": false,
+        "changes": []
+      },
+      "title": "이번 연습 · 중요한 단어 살려 말하기",
+      "practiceTitle": "이번 연습 · 중요한 단어 살려 말하기",
+      "when": "12월 12일 09:01",
+      "observations": [],
+      "whyItMatters": "",
+      "listens": [],
+      "nextAction": "같은 문장을 다시 소리 내어 읽어 보세요.",
+      "listenFor": "",
+      "goal": "중요한 단어 살려 말하기",
+      "practiceGoal": {
+        "version": 2,
+        "id": "keyword_emphasis",
+        "title": "중요한 단어 살려 말하기",
+        "instruction": "이번에는 ‘확인하겠습니다’가 귀에 들어오도록 읽어 보세요.",
+        "purpose": "중요한 말을 조금 더 두드러지게 표현하면 듣는 사람이 답변의 중심을 파악하는 데 도움이 될 수 있어요.",
+        "relatedAxis": "strength",
+        "evaluationMode": "assisted",
+        "targets": [
+          {
+            "displayText": "확인하겠습니다",
+            "surfaceText": "확인하겠습니다",
+            "occurrence": 1,
+            "role": "primary",
+            "index": 3
+          },
+          {
+            "displayText": "요청",
+            "surfaceText": "요청",
+            "occurrence": 1,
+            "role": "comparison",
+            "index": 1
+          }
+        ],
+        "phraseBoundary": null,
+        "scriptId": "script_1",
+        "measurable": true,
+        "selectionReason": {
+          "type": "key_action",
+          "description": "답변에서 전달할 행동이나 핵심 내용을 담은 실제 표현"
+        }
+      },
+      "goalWord": "확인하겠습니다",
+      "replayLabel": "같은 문장 다시 연습",
+      "otherLabel": "다른 질문 연습",
+      "pronunciation": {
+        "kind": "missing",
+        "text": "이번에는 발음 평가 결과를 받지 못했어요."
+      },
+      "notes": [
+        "이번 녹음은 분석을 마치지 못했어요."
+      ],
+      "details": [
+        {
+          "label": "대본",
+          "text": "먼저 요청 내역을 확인하겠습니다. 이후 상황을 담당자에게 전달하겠습니다."
+        },
+        {
+          "label": "내가 말한 내용",
+          "text": "먼저 요청 내역을 확인하겠습니다. 이후 상황을 담당자에게 전달하겠습니다."
+        }
+      ],
+      "showDetails": true
+    }
+  }
+}

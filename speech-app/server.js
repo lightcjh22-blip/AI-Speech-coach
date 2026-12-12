@@ -19,8 +19,11 @@ import {
   updateTakeInPlace,
   listHistory,
   getTake,
+  getUser,
   ackUnlockNotifications,
   hashContent,
+  rememberIssuedScript,
+  getIssuedScript,
 } from "./lib/store.js";
 import { providerStatus, providerStatusAsync, transcribe, generateFeedback } from "./lib/providers.js";
 import { trimClips } from "./lib/clips.js";
@@ -29,10 +32,20 @@ import { measureRecording } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
+import { buildTakeFeedback } from "./lib/takeFeedback.js";
+import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
+import { applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
 import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
 import { promptForUi, speakingText, STRENGTH_DRILL, CONSONANT_DRILLS } from "./lib/scripts.js";
 import { generateScripts } from "./lib/scriptGen.js";
+import {
+  attachPracticeGoal,
+  parsePracticeGoal,
+  snapshotPracticeGoal,
+  strengthTargetsForGoal,
+  verifyPracticeGoal,
+} from "./lib/practiceGoals.js";
 import { vowelTableForUi } from "./lib/vowels.js";
 import {
   listProductHopeJobs,
@@ -60,7 +73,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261211a";
+const ASSET_VERSION = "20261213h";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -68,6 +81,115 @@ const WAV_DIR = path.join(DATA_DIR, "wav");
 const CLIPS_DIR = path.join(DATA_DIR, "clips");
 const TTS_DIR = path.join(DATA_DIR, "tts");
 const TAKES_DIR = path.join(DATA_DIR, "takes");
+
+function lastPracticeGoalId(user) {
+  return (
+    user?.issuedScripts?.[0]?.practiceGoal?.id ||
+    [...(user?.takes || [])].reverse().find((take) => take.practiceGoal?.id)?.practiceGoal?.id ||
+    null
+  );
+}
+
+function recentScriptHints(user) {
+  const fromTakes = (user?.takes || []).slice(-6).map((take) => ({
+    question: take.question,
+    answer: take.scriptText,
+  }));
+  const fromIssued = (user?.issuedScripts || []).slice(0, 6).map((script) => ({
+    question: script.question,
+    answer: script.answer,
+  }));
+  return [...fromTakes, ...fromIssued];
+}
+
+function sameText(a, b) {
+  return String(a || "").replace(/\s+/g, " ").trim() === String(b || "").replace(/\s+/g, " ").trim();
+}
+
+async function resolveBoundGoal({
+  userId,
+  scriptId,
+  scriptText,
+  question,
+  practiceMode,
+  situation,
+  claimedGoal,
+  replayOfTakeId,
+}) {
+  if (replayOfTakeId) {
+    const original = await getTake(userId, replayOfTakeId);
+    if (!original) return { error: 404, reason: "replay take missing" };
+    if (original.practiceMode !== practiceMode) return { error: 409, reason: 'replay mode mismatch' };
+    return {
+      practiceGoal: original.practiceGoal ? snapshotPracticeGoal(original.practiceGoal) : null,
+      scriptText: original.practiceMode === "free" ? scriptText : original.scriptText || scriptText,
+      question: original.question || question,
+      scriptId: original.scriptId || scriptId,
+      replayOfTakeId: original.id,
+      strengthTargets: strengthTargetsForGoal(original.practiceGoal),
+    };
+  }
+
+  const issued = scriptId ? await getIssuedScript(userId, scriptId) : null;
+  if (issued?.replayOfTakeId) {
+    return resolveBoundGoal({
+      userId,
+      scriptId,
+      scriptText,
+      question,
+      practiceMode,
+      situation,
+      claimedGoal,
+      replayOfTakeId: issued.replayOfTakeId,
+    });
+  }
+  if (issued) {
+    if (practiceMode !== "free" && scriptText && issued.answer && !sameText(scriptText, issued.answer)) {
+      return { error: 409, reason: "script mismatch" };
+    }
+    if (question && issued.question && question !== issued.question) {
+      return { error: 409, reason: "question mismatch" };
+    }
+  }
+
+  const scriptForVerify = {
+    id: issued?.id || scriptId,
+    mode: practiceMode,
+    situation,
+    answer: issued?.answer || scriptText,
+    question: issued?.question || question,
+    scriptText: issued?.answer || scriptText,
+  };
+  const expected = issued
+    ? issued.practiceGoal
+      ? snapshotPracticeGoal(issued.practiceGoal)
+      : null
+    : attachPracticeGoal(scriptForVerify).practiceGoal;
+  const claimed = parsePracticeGoal(claimedGoal);
+  if (claimed) {
+    const check = verifyPracticeGoal(scriptForVerify, claimed);
+    if (!check.ok || (expected && claimed.id !== expected.id)) {
+      return { error: 409, reason: "goal mismatch" };
+    }
+    for (const target of expected?.targets || []) {
+      const hit = (claimed.targets || []).some(
+        (item) =>
+          item.surfaceText === target.surfaceText &&
+          Number(item.occurrence || 1) === Number(target.occurrence || 1)
+      );
+      if (!hit) return { error: 409, reason: "target mismatch" };
+    }
+  }
+
+  return {
+    practiceGoal: expected,
+    scriptText: practiceMode === "free" ? scriptText : scriptForVerify.answer || scriptText,
+    question: scriptForVerify.question || question,
+    scriptId: scriptForVerify.id || scriptId,
+    replayOfTakeId: issued?.replayOfTakeId || null,
+    strengthTargets: strengthTargetsForGoal(expected),
+  };
+}
 /** Static assets in public/; HTML shell kept out of public/ so Grok Build does not static-publish. */
 const PUBLIC_DIR = path.join(__dirname, "public");
 const SHELL_DIR = path.join(__dirname, "shell");
@@ -336,6 +458,7 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
     const sit = body.situation === "현장" ? "현장" : "면접";
     const mode =
       sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
+    const user = await getUser(req.sessionUserId);
     const items = await generateScripts({
       situation: sit,
       mode,
@@ -347,8 +470,10 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
       occupationHint: jobs.occupationHint,
       goal: body.goal,
       experience: body.experience || "신입",
+      lastGoalId: lastPracticeGoalId(user),
+      recent: recentScriptHints(user),
     });
-    const script = items[0] || null;
+    const script = items[0] ? await rememberIssuedScript(req.sessionUserId, items[0]).then(() => items[0]) : null;
     res.json({
       scripts: items,
       script,
@@ -407,7 +532,10 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       occupationHint: jobs.occupationHint,
       goal: profile.goal,
       experience: profile.experience,
+      lastGoalId: lastPracticeGoalId(user),
+      recentScripts: recentScriptHints(user),
     });
+    await rememberIssuedScript(userId, script);
     const prior = await getPriorContext(userId);
     const ui = promptForUi(script);
 
@@ -451,6 +579,7 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
     const sit = body.situation === "현장" ? "현장" : "면접";
     const mode =
       sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
+    const user = await getUser(userId);
     const script = await nextSpoken(userId, sit, mode, {
       job: jobs.jobTitle || body.job,
       jobTitle: jobs.jobTitle || body.job,
@@ -460,7 +589,10 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
       occupationHint: jobs.occupationHint,
       goal: body.goal,
       experience: body.experience,
+      lastGoalId: lastPracticeGoalId(user),
+      recentScripts: recentScriptHints(user),
     });
+    await rememberIssuedScript(userId, script);
     res.json({
       script,
       prompt: promptForUi(script),
@@ -479,9 +611,68 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
   }
 });
 
+app.post("/api/scripts/replay", requireSession(), scriptsNextLimiter, async (req, res) => {
+  try {
+    const userId = req.sessionUserId;
+    const takeId = String(req.body?.takeId || "").trim();
+    const take = takeId ? await getTake(userId, takeId) : null;
+    if (!take) return res.status(404).json({ error: "take not found" });
+    const script = attachPracticeGoal(
+      {
+        id: take.scriptId || `replay_${take.id}`,
+        situation: take.situation,
+        mode: take.practiceMode,
+        question: take.question || "",
+        answer: take.practiceMode === "free" ? "" : take.scriptText || "",
+        role: take.situation === "현장" ? "직원" : "지원자",
+        jobTitle: take.jobTitle || take.job || null,
+        replayOfTakeId: take.id,
+      },
+      take.practiceGoal ? { replayGoal: take.practiceGoal } : {}
+    );
+    if (!take.practiceGoal) script.practiceGoal = null;
+    await rememberIssuedScript(userId, script);
+    res.json({
+      script,
+      prompt: promptForUi(script),
+      speakingText: speakingText(script),
+      replayOfTakeId: take.id,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "replay script failed" });
+  }
+});
+
+app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async (req, res) => {
+  try {
+    const userId = req.sessionUserId;
+    const user = await getUser(userId);
+    if (!user) return res.status(404).json({ error: 'session missing' });
+    const profile = user.profile || {};
+    const mode = profile.situation === '현장' ? 'field' : profile.practiceMode === 'free' ? 'free' : 'read';
+    const current = buildSpeakingProfile(user.takes || [], mode).recommendation;
+    if (req.body?.recommendationId !== current.id) return res.status(409).json({ error: 'recommendation changed' });
+    if (!dailyBudgetOk(req, res, 'scripts')) return;
+    const source = await nextSpoken(userId, profile.situation || '면접', mode, { ...profile,
+      lastGoalId: lastPracticeGoalId(user), recentScripts: recentScriptHints(user) });
+    const script = applyRecommendation({ ...source, id: `practice_${randomUUID()}`, mode }, current);
+    await rememberIssuedScript(userId, script);
+    res.json({ script, prompt: promptForUi(script), speakingText: speakingText(script) });
+  } catch (err) {
+    console.error('[recommended practice]', err.message);
+    res.status(500).json({ error: 'recommended script unavailable' });
+  }
+});
+
 app.get("/api/history/:userId", requireSession({ matchParam: "userId" }), async (req, res) => {
   try {
-    res.json(await listHistory(req.sessionUserId));
+    const hist = await listHistory(req.sessionUserId);
+    hist.speakingProfile = {
+      ...hist.speakingProfile,
+      explanation: await explainSpeakingProfile(hist.speakingProfile),
+    };
+    res.json(hist);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "history failed" });
@@ -527,7 +718,7 @@ app.post("/api/tts", requireSession(), ttsLimiter, async (req, res) => {
         ok: false,
         mode: result.mode,
         reason: result.reason || "참고 발화 준비 중",
-        message: "참고 발화 준비 중",
+        message: "예시 음성 준비 중",
       });
     }
     res.json({
@@ -576,6 +767,7 @@ app.post(
   }
 
   const takeId = `take_${randomUUID().slice(0, 12)}`;
+  const sentAt = new Date().toISOString();
   const stages = {};
   const tAll = Date.now();
 
@@ -592,9 +784,28 @@ app.post(
     else if (practiceMode === "free") practiceMode = "free";
     else practiceMode = "read";
 
-    const question = String(req.body.question || "").trim();
-    const scriptText = String(req.body.script || req.body.scriptText || "").trim();
+    let question = String(req.body.question || "").trim();
+    let scriptText = String(req.body.script || req.body.scriptText || "").trim();
     const scriptId = String(req.body.scriptId || "").trim() || null;
+    const replayOfTakeId = String(req.body.replayOfTakeId || "").trim() || null;
+    const bound = await resolveBoundGoal({
+      userId,
+      scriptId,
+      scriptText,
+      question,
+      practiceMode,
+      situation,
+      claimedGoal: req.body.practiceGoal,
+      replayOfTakeId,
+    });
+    if (bound.error) {
+      await safeUnlink(uploaded.path);
+      return res.status(bound.error).json({ error: bound.reason || "goal mismatch" });
+    }
+    question = bound.question;
+    scriptText = bound.scriptText;
+    const practiceGoal = bound.practiceGoal;
+    const verifiedStrengthTargets = bound.strengthTargets || undefined;
     const searchSource = parseJsonObject(req.body.searchSource);
     const generationSource = String(req.body.generationSource || "").trim() || null;
     // Only persist aihub:71592 when a real case was used
@@ -674,7 +885,7 @@ app.post(
           script: scriptText,
           mode: practiceMode,
           genderGroup,
-          strengthTargets: parseJsonArray(req.body.strengthTargets),
+          strengthTargets: verifiedStrengthTargets,
         })
       : Promise.resolve({
           valid: false,
@@ -701,7 +912,7 @@ app.post(
         words: stt.words,
         mode: practiceMode,
         genderGroup,
-        strengthTargets: parseJsonArray(req.body.strengthTargets),
+        strengthTargets: verifiedStrengthTargets,
       });
     }
     stages.acoustics = {
@@ -742,15 +953,29 @@ app.post(
     };
 
     const coachInput = {
+      verifiedCoaching: (() => {
+        const take = { id: takeId, status: 'complete', practiceMode, practiceGoal, question, scriptText,
+          replayOfTakeId: bound.replayOfTakeId, transcript: stt.text, words: stt.words, alignment,
+          observations: acoustics.observations, sttMode: stt.mode, sttProvider: stt.provider, hasAudio: Boolean(stages.wav.path) };
+        const feedback = buildTakeFeedback(take, { previousTakes: prior.takes || [] });
+        return { currentGoal: practiceGoal, currentObservation: feedback.observations,
+          profileEvidence: buildSpeakingProfile(prior.takes || [], practiceMode).evidence,
+          recommendation: practiceGoal?.recommendation || null,
+          comparison: comparePractice(take, prior.takes || []),
+          purpose: feedback.whyItMatters, nextAction: feedback.nextAction,
+          restrictions: ['no_unverified_diagnosis', 'no_personality_inference', 'no_invented_numbers'] };
+      })(),
       profile: {
         age: prior.profile?.age || req.body.age || "?",
         job: job || "일반",
         jobTitle: jobs.jobTitle || job || "일반",
         situation,
+        goal: practiceGoal?.title || (practiceMode === "free" ? "" : goal),
       },
       script: scriptText,
       question,
       practiceMode,
+      practiceGoal,
       transcript: stt.text,
       segments: stt.segments,
       words: stt.words,
@@ -805,15 +1030,21 @@ app.post(
       jobSource: jobs.jobSource,
       jobDuties: jobs.jobDuties,
       goal,
+      scriptGoal: practiceMode === "free" ? "" : goal,
+      practiceGoal,
+      replayOfTakeId: bound.replayOfTakeId || replayOfTakeId,
+      sentAt,
+      repliedAt: new Date().toISOString(),
       question,
       scriptText,
-      scriptId,
+      scriptId: bound.scriptId || scriptId,
       searchSource,
       generationSource,
       corpus,
       aihubCaseId,
       contentHash,
       wavPath: stages.wav.path || null,
+      durationSec: acoustics.durationSec ?? null,
       originalExt: path.extname(uploaded.path),
       transcript: stt.text,
       transcriptRaw: stt.text,
@@ -842,23 +1073,8 @@ app.post(
       transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
     });
 
-    // Next script (always available even if coach failed)
-    let nextScript;
-    try {
-      nextScript = await nextSpoken(userId, situation, practiceMode, {
-        job: jobs.jobTitle || job,
-        jobTitle: jobs.jobTitle || job,
-        jobId: jobs.jobId || prior.profile?.jobId,
-        jobSource: jobs.jobSource || prior.profile?.jobSource,
-        jobDuties: jobs.jobDuties || prior.profile?.jobDuties,
-        occupationHint: jobs.occupationHint || prior.profile?.occupationHint,
-        goal,
-        experience: prior.profile?.experience,
-        recentScripts: [{ question, answer: scriptText }],
-      });
-    } catch {
-      nextScript = null;
-    }
+    // Keep the next question behind an explicit user choice so this take and the next practice stay separate.
+    const nextScript = null;
 
     res.json({
       takeId,
@@ -886,6 +1102,8 @@ app.post(
       scriptText,
       practiceMode,
       situation,
+      practiceGoal,
+      replayOfTakeId: bound.replayOfTakeId || replayOfTakeId,
       nextScript,
       nextPrompt: nextScript ? promptForUi(nextScript) : null,
       speakingText: nextScript ? speakingText(nextScript) : "",
@@ -895,6 +1113,32 @@ app.post(
       sttProvider: stt.provider || stages.stt.provider,
       transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
       coachMode: coach.mode,
+      createdAt: saved.take.createdAt,
+      sentAt: saved.take.sentAt,
+      repliedAt: saved.take.repliedAt,
+      speakingProfile: await (async () => {
+        const profile = buildSpeakingProfile((await getPriorContext(userId)).takes || []);
+        return { ...profile, explanation: await explainSpeakingProfile(profile) };
+      })(),
+      feedback: buildTakeFeedback(
+        {
+          ...saved.take,
+          observations: acoustics.observations,
+          etri,
+          alignment,
+          transcript: stt.text,
+          scriptText,
+          question,
+          practiceMode,
+          practiceGoal,
+          status: "complete",
+          hasAudio: Boolean(stages.wav.path),
+          transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
+          sttProvider: stt.provider || stages.stt.provider,
+          sttMode: stt.mode,
+        },
+        { previousTakes: prior.takes || [], hasAudio: Boolean(stages.wav.path) }
+      ),
       stages: saved.take.stages,
       audio: {
         takeId,
@@ -984,6 +1228,7 @@ app.post(
         mode: practiceMode,
         genderGroup,
         vowelHint: req.body?.vowelHint || null,
+        strengthTargets: strengthTargetsForGoal(take.practiceGoal) || undefined,
       });
       stages.acoustics = {
         ok: acoustics.valid,
@@ -1016,6 +1261,7 @@ app.post(
 
       const saved = await updateTakeInPlace(userId, takeId, {
         wavPath,
+        durationSec: acoustics.durationSec ?? take.durationSec ?? null,
         observations: acoustics.observations,
         etri,
         alignment,
@@ -1025,6 +1271,7 @@ app.post(
         },
         // Keep STT provenance; mark reanalyze engine
         reanalyzeMode: "reuse_transcript",
+        repliedAt: new Date().toISOString(),
       });
 
       if (!saved) {
@@ -1046,6 +1293,37 @@ app.post(
           reused: Boolean(stages.etri?.reused),
         },
         alignment,
+        practiceMode,
+        scriptText,
+        question: take.question || "",
+        createdAt: saved.take.createdAt,
+        sentAt: saved.take.sentAt || take.sentAt || null,
+        repliedAt: saved.take.repliedAt || null,
+        goal: saved.take.goal || "",
+        scriptGoal: saved.take.scriptGoal || "",
+        transcript: take.transcript || "",
+        transcriptIsMock: saved.take.transcriptIsMock === true,
+        sttProvider: saved.take.sttProvider,
+        sttMode: saved.take.sttMode,
+        status: saved.take.status,
+        clips: saved.take.clips,
+        feedbackText: saved.take.feedbackText,
+        practiceGoal: saved.take.practiceGoal || null,
+        feedback: buildTakeFeedback(
+          {
+            ...saved.take,
+            hasAudio: Boolean(saved.take.wavPath),
+          },
+          {
+            restored: false,
+            hasAudio: Boolean(saved.take.wavPath),
+            previousTakes: ((await getPriorContext(userId)).takes || []).filter((row) => row.id !== takeId),
+          }
+        ),
+        speakingProfile: await (async () => {
+          const profile = buildSpeakingProfile((await getPriorContext(userId)).takes || []);
+          return { ...profile, explanation: await explainSpeakingProfile(profile) };
+        })(),
         axes: saved.axes,
         stages: saved.take.stages,
         audio: {

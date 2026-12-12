@@ -7,6 +7,7 @@
   --opening-gather: 1s;
   --opening-radar: 1s;
   --opening-lift: 0.4s;
+  --opening-hold: 0.4s;
   --opening-join: 1s;
   --opening-snap: 0.15s;
   --opening-slogan: 0.75s;
@@ -206,10 +207,7 @@
 }
 
 .opening__label {
-  fill: var(--text);
-  font-family: var(--font-ui);
-  font-size: 28px;
-  opacity: 0;
+  display: none;
 }
 
 .opening__word-wrap {

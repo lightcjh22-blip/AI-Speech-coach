@@ -34,6 +34,46 @@ export function isMockSttTake(take) {
   return false;
 }
 
+/** 5-point ETRI raw score. Low scores still count as a completed evaluation. */
+export function etriScoreNumber(raw) {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n)) return null;
+  if (n < 1 || n > 5) return null;
+  return n;
+}
+
+export function isScriptedReadingTake(take) {
+  const mode = take?.practiceMode;
+  if (mode === "free" || mode === "내 말로 답하기" || mode === "내말로") return false;
+  return mode === "read" || mode === "field" || !mode;
+}
+
+/**
+ * Scripted reading with a successful ETRI evaluation and a numeric score on the 5-point scale.
+ * Free answers, failed/held/skipped evaluations, mock STT, and failed takes do not count.
+ */
+export function isValidEtriEvidence(take) {
+  if (!take || take.status === "failed") return false;
+  if (isMockSttTake(take)) return false;
+  if (!isScriptedReadingTake(take)) return false;
+  const etri = take.etri;
+  if (!etri || etri.status !== "valid") return false;
+  return etriScoreNumber(etri.rawScore) != null;
+}
+
+function takeTime(take) {
+  const t = Date.parse(take?.createdAt || "");
+  return Number.isFinite(t) ? t : 0;
+}
+
+function clarityHint(etriLatest, hasVowelEvidence) {
+  if (etriLatest) {
+    return `최근 대본 읽기 발음평가: ${etriLatest.rawScore}/5점. 이 점수는 해당 대본을 읽은 결과예요.`;
+  }
+  if (hasVowelEvidence) return "여러 녹음에서 같은 모음을 비교할 수 있어요.";
+  return "예시 답변을 소리 내어 읽으면 발음 평가를 받을 수 있어요.";
+}
+
 /**
  * Recompute unlock state from stored valid observations across takes.
  * @param {Array<object>} takes — history takes with observations / etri / impression
@@ -42,6 +82,7 @@ export function computeAxes(takes = []) {
   const evidence = {
     rate: [],
     clarity: [], // { vowel, takeId }
+    etri: [], // { takeId, rawScore, createdAt, scriptText }
     strength: [],
     fluency: [],
     impression: [],
@@ -76,6 +117,19 @@ export function computeAxes(takes = []) {
       if (v.approximate) continue;
       evidence.clarity.push({ takeId: take.id, vowel: v.vowel, f1: v.f1, f2: v.f2 });
       seenFileKeys.add(key);
+    }
+
+    if (isValidEtriEvidence(take)) {
+      const key = `clarity-etri:${fileKey}`;
+      if (!seenFileKeys.has(key)) {
+        evidence.etri.push({
+          takeId: take.id,
+          rawScore: etriScoreNumber(take.etri.rawScore),
+          createdAt: take.createdAt || null,
+          scriptText: take.scriptText || "",
+        });
+        seenFileKeys.add(key);
+      }
     }
 
     if (obs.strength?.status === "valid") {
@@ -117,6 +171,11 @@ export function computeAxes(takes = []) {
   }
   const vowelsWith2 = Object.entries(byVowel).filter(([, set]) => set.size >= 2);
   if (vowelsWith2.length >= 2) clarityUnlocked = true;
+  const etriUnlocked = evidence.etri.length >= 1;
+  if (etriUnlocked) clarityUnlocked = true;
+  const etriLatest = evidence.etri
+    .slice()
+    .sort((a, b) => takeTime(b) - takeTime(a) || String(b.takeId).localeCompare(String(a.takeId)))[0] || null;
 
   const axes = {
     rate: {
@@ -141,7 +200,14 @@ export function computeAxes(takes = []) {
         tablePreviewAvailable: evidence.clarity.length >= 1,
       },
       badge: evidence.clarity.length >= 1 ? "모음 분석 열림" : null,
-      evidenceCount: evidence.clarity.length,
+      evidenceCount: evidence.clarity.length + evidence.etri.length,
+      etriCount: evidence.etri.length,
+      etriLatest,
+      unlockReasons: [
+        ...(etriUnlocked ? ["etri"] : []),
+        ...(vowelsWith2.length >= 2 ? ["vowels"] : []),
+      ],
+      hint: clarityHint(etriLatest, evidence.clarity.length >= 1),
       score: null,
     },
     strength: {
@@ -172,6 +238,11 @@ export function computeAxes(takes = []) {
           evidence.impression.length >= 1 ? null : "참고 발화 준비 중",
       },
       evidenceCount: evidence.impression.length,
+      preparing: evidence.impression.length < 1,
+      hint:
+        evidence.impression.length >= 1
+          ? "목표 발화와 비교할 근거가 있어요."
+          : "목표 발화와 운율 비교는 준비 중이에요.",
       score: null,
     },
   };
@@ -183,7 +254,7 @@ export function computeAxes(takes = []) {
     axes,
     unlockedCount,
     percent,
-    label: `${unlockedCount}/5축 열림 · ${percent}%`,
+    label: `분석 가능한 항목 ${unlockedCount}개 / 5개`,
     radar: AXIS_IDS.map((id) => ({
       id,
       label: axes[id].label,

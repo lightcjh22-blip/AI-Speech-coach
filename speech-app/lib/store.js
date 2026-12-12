@@ -3,9 +3,12 @@
  */
 
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { computeAxes, newlyUnlockedAxes, AXIS_IDS, isMockSttTake } from "./axes.js";
+import { buildTakeFeedback } from "./takeFeedback.js";
+import { buildSpeakingProfile } from "./speakingProfile.js";
 import { resolveDataDir } from "./dataDir.js";
 
 const DATA_DIR = resolveDataDir();
@@ -65,6 +68,7 @@ export async function upsertUser(userId, profile) {
       unlockedAxisIds: [],
       notifiedUnlocks: [],
       analysisVersion: 1,
+      issuedScripts: [],
     };
   }
   await scheduleWrite();
@@ -131,6 +135,11 @@ export async function appendTake(userId, take) {
     jobSource: take.jobSource || null,
     jobDuties: take.jobDuties || null,
     goal: take.goal,
+    scriptGoal: take.practiceMode === "free" ? "" : take.scriptGoal || take.goal || "",
+    practiceGoal: take.practiceGoal || null,
+    replayOfTakeId: take.replayOfTakeId || null,
+    sentAt: take.sentAt || null,
+    repliedAt: take.repliedAt || null,
     question: take.question || "",
     scriptText: take.scriptText || take.script || "",
     scriptId: take.scriptId || null,
@@ -141,6 +150,7 @@ export async function appendTake(userId, take) {
     refAudioId: take.refAudioId || null,
     contentHash: take.contentHash || null,
     wavPath: take.wavPath || null,
+    durationSec: Number.isFinite(Number(take.durationSec)) ? Number(take.durationSec) : null,
     originalExt: take.originalExt || null,
     transcript: take.transcript || "",
     transcriptRaw: take.transcriptRaw || take.transcript || "",
@@ -223,6 +233,36 @@ export async function getTake(userId, takeId) {
   return (user.takes || []).find((t) => t.id === takeId) || null;
 }
 
+export async function rememberIssuedScript(userId, script) {
+  if (!userId || !script?.id) return null;
+  const store = await readStore();
+  const user = store.users[userId];
+  if (!user) return null;
+  if (!Array.isArray(user.issuedScripts)) user.issuedScripts = [];
+  const record = {
+    id: script.id,
+    issuedAt: new Date().toISOString(),
+    situation: script.situation,
+    mode: script.mode,
+    question: script.question || "",
+    answer: script.answer || "",
+    practiceGoal: script.practiceGoal || null,
+    strengthTargets: script.strengthTargets || null,
+    replayOfTakeId: script.replayOfTakeId || null,
+    jobTitle: script.jobTitle || script.job || null,
+  };
+  user.issuedScripts = [record, ...user.issuedScripts.filter((item) => item.id !== script.id)].slice(0, 24);
+  user.currentScriptId = script.id;
+  await scheduleWrite();
+  return record;
+}
+
+export async function getIssuedScript(userId, scriptId) {
+  const user = await getUser(userId);
+  if (!user || !scriptId) return null;
+  return (user.issuedScripts || []).find((item) => item.id === scriptId) || null;
+}
+
 /**
  * In-place update of an existing take (reanalyze). Does NOT append a new take,
  * so practice counts / unlock evidence are not double-counted. contentHash kept.
@@ -251,6 +291,9 @@ export async function updateTakeInPlace(userId, takeId, patch = {}) {
   next.question = patch.question ?? prev.question;
   next.scriptText = patch.scriptText ?? prev.scriptText;
   next.practiceMode = patch.practiceMode ?? prev.practiceMode;
+  next.practiceGoal = prev.practiceGoal || null;
+  next.replayOfTakeId = prev.replayOfTakeId || null;
+  next.scriptId = prev.scriptId || null;
   next.situation = patch.situation ?? prev.situation;
   next.jobTitle = patch.jobTitle ?? prev.jobTitle;
   next.job = patch.job ?? prev.job;
@@ -301,7 +344,16 @@ export async function userOwnsClipFilename(userId, filename) {
 
 export async function listHistory(userId) {
   const user = await getUser(userId);
-  if (!user) return { takes: [], turns: [], habitSummary: "", profile: null, axes: computeAxes([]) };
+  if (!user) {
+    return {
+      takes: [],
+      turns: [],
+      habitSummary: "",
+      profile: null,
+      axes: computeAxes([]),
+      speakingProfile: buildSpeakingProfile([]),
+    };
+  }
   const axes = computeAxes(user.takes || []);
   return {
     profile: user.profile,
@@ -311,7 +363,17 @@ export async function listHistory(userId) {
       (id) => !(user.notifiedUnlocks || []).includes(id)
     ),
     axes,
-    takes: (user.takes || []).map(summarizeTake),
+    speakingProfile: buildSpeakingProfile(user.takes || [], user.profile?.practiceMode),
+    takes: (user.takes || []).map((t) => {
+      const summary = summarizeTake(t);
+      return {
+        ...summary,
+        feedback: buildTakeFeedback(summary, {
+          restored: true,
+          previousTakes: (user.takes || []).filter((row) => row.id !== t.id),
+        }),
+      };
+    }),
     turns: user.turns || [],
   };
 }
@@ -320,6 +382,13 @@ function summarizeTake(t) {
   return {
     id: t.id,
     createdAt: t.createdAt,
+    sentAt: t.sentAt || null,
+    repliedAt: t.repliedAt || null,
+    goal: t.goal || "",
+    scriptGoal: t.practiceMode === "free" ? "" : t.scriptGoal || t.goal || "",
+    practiceGoal: t.practiceGoal || null,
+    replayOfTakeId: t.replayOfTakeId || null,
+    scriptId: t.scriptId || null,
     status: t.status,
     situation: t.situation,
     practiceMode: t.practiceMode,
@@ -330,7 +399,13 @@ function summarizeTake(t) {
     feedbackText: t.feedbackText,
     habits: t.habits,
     clips: t.clips,
-    hasAudio: Boolean(t.wavPath),
+    hasAudio: Boolean(t.wavPath && existsSync(t.wavPath)),
+    durationSec: Number.isFinite(Number(t.durationSec)) ? Number(t.durationSec) : null,
+    words: (t.words || []).slice(0, 80).map((word) => ({
+      word: word.word || word.surface || "",
+      start: word.start,
+      end: word.end,
+    })),
     originalExt: t.originalExt || null,
     reanalyzedAt: t.reanalyzedAt || null,
     observations: {
@@ -353,6 +428,11 @@ function summarizeTake(t) {
             status: t.observations.fluency.status,
             pauseCount: t.observations.fluency.pauseCount,
             pauseRatio: t.observations.fluency.pauseRatio,
+            internalPauses: (t.observations.fluency.internalPauses || []).slice(0, 4).map((p) => ({
+              start: p.start,
+              end: p.end,
+              duration: p.duration,
+            })),
           }
         : null,
       formants: t.observations?.formants
@@ -397,6 +477,9 @@ function summarizeTake(t) {
       : null,
     mode: t.mode,
     sttProvider: t.sttProvider,
+    sttMode: t.sttMode || null,
+    transcriptIsMock: t.transcriptIsMock === true,
+    contentHash: t.contentHash || null,
   };
 }
 

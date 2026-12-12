@@ -67,10 +67,9 @@ export async function dispatchToExpress(app, request) {
     };
 
     const res = new Writable({
+      autoDestroy: false,
       write(chunk, encoding, callback) {
-        if (chunk) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
-        }
+        collectChunk(chunks, chunk, encoding);
         callback();
       },
       final(callback) {
@@ -78,6 +77,23 @@ export async function dispatchToExpress(app, request) {
         callback();
       },
     });
+    // Express swaps the prototype; retain Writable destruction instead of
+    // ServerResponse.destroy(), whose private HTTP state does not exist here.
+    res.destroy = res.destroy.bind(res);
+    res._destroy = res._destroy.bind(res);
+    // Express init replaces this object's prototype with http.ServerResponse.
+    // Keep collection on an own write() so streamed bodies still reach the Fetch Response.
+    res.write = (chunk, encoding, callback) => {
+      let cb = callback;
+      let enc = encoding;
+      if (typeof encoding === "function") {
+        cb = encoding;
+        enc = undefined;
+      }
+      collectChunk(chunks, chunk, enc);
+      if (typeof cb === "function") cb();
+      return true;
+    };
 
     Object.defineProperty(res, "statusCode", {
       get() {
@@ -224,6 +240,11 @@ export function resolveClientIp(headers) {
   if (real && String(real).trim()) return String(real).trim();
   // Unknown — use a distinct sentinel so many clients are not keyed as one loopback IP.
   return "0.0.0.0";
+}
+
+function collectChunk(chunks, chunk, encoding) {
+  if (chunk == null || chunk === "") return;
+  chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
 }
 
 function guessMime(filePath) {
