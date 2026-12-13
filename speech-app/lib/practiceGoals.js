@@ -175,6 +175,7 @@ export function displayKeyword(eojeol) {
 function isWeakWord(eojeol) {
   const display = displayKeyword(eojeol);
   if (!display || display.length < 2) return true;
+
   if (WEAK_WORDS.has(display) || WEAK_WORDS.has(eojeol)) return true;
   if (/^(하|되|있|없|같)/.test(display) && display.length <= 3) return true;
   return false;
@@ -203,8 +204,10 @@ export function findOccurrence(script, surface, occurrence = 1) {
   return null;
 }
 
+const addressWord = word => /^(고객님|손님|지원자님|면접관님|여러분|사용자님|선생님)(분)?(들)?(께서는|께서|께|에게|의|이|은|는|을|과|도)?$/.test(word.surface);
+
 function contentWords(script) {
-  return scriptEojeols(script).filter((item) => !item.weak);
+  return scriptEojeols(script).filter((item) => !item.weak && !addressWord(item));
 }
 
 function sentenceParts(script) {
@@ -515,9 +518,9 @@ export function attachPracticeGoal(script, opts = {}) {
 }
 
 // Use the same occurrence for the on-screen cue and the recording measurement.
-export function bindSemanticTargets(script) {
+export function bindSemanticTargets(script, recentWords=[]) {
   const {answer:text,semanticAnalysis:analysis,practiceGoal:goal}=script;
-  if (script.replayOfTakeId || analysis?.status!=="valid" || !goal || !text) return;
+  if (script.replayOfTakeId || !goal || !text) return;
   const words=scriptEojeols(text);
   const offsets=[...text.matchAll(/\S+/g)].map(m=>m.index);
   if (words.length!==offsets.length) return;
@@ -525,18 +528,28 @@ export function bindSemanticTargets(script) {
     role,displayText,index:w.index,surfaceText:w.surface,occurrence:occurrenceOf(text,w.surface,w.index)
   });
   if (goal.id==="keyword_emphasis") {
+    const used=w=>recentWords.includes(w.displayText) || recentWords.includes(w.surface);
     const letters=s=>s.replace(/[^\p{L}\p{N}]/gu,"").length;
-    const cues=analysis.emphasis.filter(e=>e.priority==="primary" && offsets.includes(e.startIndex)
+    const cues=(analysis?.emphasis||[]).filter(e=>e.priority==="primary" && offsets.includes(e.startIndex)
       && e.text.split(/\s+/).length<=2 && !/[.!?。！？,]/.test(e.text) && letters(e.text)<=letters(text)*.35);
-    if (!cues.length) return;
-    const first=cues[0], primary=words[offsets.indexOf(first.startIndex)];
-    const comparison=words.find(w=>!w.weak && w.surface!==primary.surface &&
+    const ranked=cues.map(c=>({cue:c,word:words[offsets.indexOf(c.startIndex)]}))
+      .filter(({word})=>!addressWord(word));
+    let chosen=ranked.find(({word,cue})=>!used(word) && !recentWords.includes(cue.text.split(/\s+/)[0]));
+    const old=words[goal.targets[0]?.index];
+    if (!chosen && (!old || used(old) || old.weak || addressWord(old) || ranked.length)) {
+      const word=words.find(w=>!w.weak && !addressWord(w) && !used(w) && letters(w.displayText)<=letters(text)*.35);
+      if(word) chosen={word,cue:{text:word.displayText,startIndex:offsets[word.index]}};
+    }
+    if (!chosen) return;
+    const {cue:first,word:primary}=chosen;
+    const others=words.filter(w=>!w.weak && w.surface!==primary.surface &&
       !cues.some(e=>offsets[w.index]>=e.startIndex && offsets[w.index]<e.endIndex));
+    const comparison=others.find(w=>!addressWord(w)) || others[0];
     if (!comparison) return;
     goal.targets=[target(primary,"primary",first.text.split(/\s+/)[0]),target(comparison,"comparison")];
     goal.instruction=instructionFor(goal.id,[{displayText:first.text,role:"primary"}]);
     script.strengthTargets=strengthTargetsForGoal(goal);
-  } else if (goal.id==="meaningful_pause") {
+  } else if (goal.id==="meaningful_pause" && analysis?.status==="valid") {
     const pauses=analysis.pauses.filter(p=>["recommended","optional"].includes(p.recommendation));
     const kind=p=>/[.?!。？！]$/.test(text.slice(0,p.boundaryIndex).trimEnd())?"sentence":"clause";
     const fits=p=>!goal.recommendation || kind(p)===goal.phraseBoundary?.kind;

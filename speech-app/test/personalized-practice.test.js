@@ -33,14 +33,16 @@ test('failed/mock/duplicate/reanalysis excluded, rerecord included', () => {
 });
 test('A–G have deterministic evidence-specific recommendations', () => {
   const p=Object.fromEntries(Object.entries(personas).map(([key,rows])=>[key,buildSpeakingProfile(rows)]));
-  assert.equal(p.A.recommendation.exerciseId,'keyword_length');
-  assert.equal(p.B.recommendation.exerciseId,'pause_actions');
+  assert.equal(p.A.recommendation.exerciseId,'pause_sentences');
+  assert.equal(p.A.evidence.find(x=>x.featureId==='target_strength').patterns[0].pattern,'comparison_louder');
+  assert.equal(p.B.recommendation.exerciseId,'pace_compare');
   assert.ok(p.B.maintain);
-  assert.equal(p.D.recommendation.exerciseId,'keyword_space');
-  assert.match(p.E.recommendation.reason,/같은 과제/);
-  assert.equal(p.F.recommendation.goalId,'answer_first');
+  assert.notEqual(p.D.recommendation.goalId,'keyword_emphasis');
+  assert.ok(p.D.evidence.find(x=>x.featureId==='target_strength').patterns.some(x=>x.pattern==='primary_louder'));
+  assert.equal(p.E.evidence.find(x=>x.featureId==='target_strength').patterns[0].scope,'same_task');
+  assert.equal(p.F.recommendation.goalId,'speaking_pace');
   assert.equal(p.F.items.find(x=>x.id==='pronunciation').latestScore,null);
-  assert.equal(p.G.recommendation.exerciseId,'read_phrase');
+  assert.equal(p.G.recommendation.exerciseId,'keyword_length');
   assert.deepEqual(buildSpeakingProfile(personas.G),p.G);
 });
 test('feature denominator and observed set differ, held is not absence', () => {
@@ -53,8 +55,8 @@ test('feature denominator and observed set differ, held is not absence', () => {
   assert.equal(targetObservation(failed,'target_pause'),null);
 });
 test('mode isolation and historical goals are not invented', () => {
-  const p=buildSpeakingProfile([...personas.A,...personas.F],'free');
-  assert.equal(p.recommendation.goalId,'answer_first');
+  const p=buildSpeakingProfile([...personas.A,...personas.F.map(t=>({...t,id:'free'+t.id,contentHash:'free'+t.contentHash}))],'free');
+  assert.equal(p.recommendation.goalId,'speaking_pace');
   assert.equal(p.evidence.find(x=>x.featureId==='target_strength').eligibleCount,0);
   assert.equal(targetObservation({...fixture(1),practiceGoal:null},'target_strength'),null);
 });
@@ -84,12 +86,12 @@ test('recommendation binds exercise and preserves snapshot', () => {
     rec.reason='changed'; assert.notEqual(script.practiceGoal.recommendation.reason,'changed');
   }
 });
-test('automatic repetitions rotate; explicit replays do not count', () => {
+test('automatic next goals rotate after both new and replayed recordings', () => {
   const takes=structuredClone(personas.A);
   takes.slice(-2).forEach(t=>t.practiceGoal.recommendation={exerciseId:'keyword_length'});
   assert.notEqual(buildSpeakingProfile(takes).recommendation.goalId,'keyword_emphasis');
   takes.slice(-2).forEach(t=>t.replayOfTakeId='take_0');
-  assert.equal(buildSpeakingProfile(takes).recommendation.goalId,'keyword_emphasis');
+  assert.notEqual(buildSpeakingProfile(takes).recommendation.goalId,'keyword_emphasis');
 });
 test('same-task comparison rejects unrelated, duplicate and missing evidence', () => {
   const before=fixture(1,'speaking_pace',{sameTask:true});
@@ -126,7 +128,7 @@ test('HTTP recommendation ownership, stale ID, binding and restored snapshot', a
   const res=await call(history.speakingProfile.recommendation.id);
   assert.equal(res.status,200);
   const {script}=await res.json();
-  assert.equal(script.practiceGoal.recommendation.exerciseId,'pause_actions');
+  assert.equal(script.practiceGoal.recommendation.exerciseId,'pace_compare');
   assert.deepEqual((await getIssuedScript('owner',script.id)).practiceGoal,script.practiceGoal);
   assert.equal(await getIssuedScript('foreign',script.id),null);
   await appendTake('owner',{...fixture(20,'meaningful_pause'),practiceGoal:script.practiceGoal});

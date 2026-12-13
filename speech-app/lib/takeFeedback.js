@@ -409,40 +409,38 @@ export function buildTakeFeedback(take = {}, opts = {}) {
 
   if (failed) {
     nextAction = reading
-      ? "같은 문장을 다시 소리 내어 읽어 보세요."
-      : "같은 질문에 한 번 더 내 말로 답해 보세요.";
+      ? "새 대본을 소리 내어 읽어 보세요."
+      : "새 질문에 내 말로 답해 보세요.";
     listenFor = canHear ? "다시 들을 때는 이번 녹음과 다음 녹음을 나란히 들어 보세요." : "";
   } else if (goal?.id === "keyword_emphasis") {
     whyItMatters = goal.purpose || "중요한 말을 살려 읽으면 답변의 중심이 더 잘 전달될 수 있어요.";
-    nextAction = primaryWord
-      ? `같은 문장을 다시 읽으면서 ‘${primaryWord}’${subjectParticle(primaryWord)} 귀에 들어오는지 확인해 보세요.`
-      : "같은 문장을 다시 읽어 보세요.";
+    nextAction = "새 대본에서 핵심 표현과 주변 말의 차이를 살려 보세요.";
     listenFor = canHear && primaryWord
       ? `녹음을 다시 들으며 ‘${primaryWord}’${calledParticle(primaryWord)} 말이 귀에 들어오는지 확인해 보세요.`
       : "";
   } else if (goal?.id === "meaningful_pause") {
     whyItMatters = goal.purpose || "내용을 나누어 말하면 듣는 사람이 따라가기 쉬울 수 있어요.";
-    nextAction = "같은 문장을 다시 읽으면서 서로 다른 내용 사이에서 잠깐 쉬어 보세요.";
+    nextAction = "새 대본에서는 서로 다른 내용 사이에서 잠깐 쉬어 보세요.";
     listenFor = canHear ? "다시 들을 때 내용이 바뀌는 곳에서 잠깐 쉬었는지 확인해 보세요." : "";
   } else if (goal?.id === "speaking_pace") {
     whyItMatters = goal.purpose || "듣는 사람이 내용을 따라올 수 있게 말하는 연습이에요.";
     nextAction = reading
-      ? "같은 문장을 다시 읽으면서 문장 끝까지 서두르지 말고 말해 보세요."
-      : "같은 질문에 다시 답하면서 문장 끝까지 서두르지 말고 말해 보세요.";
+      ? "새 대본에서는 문장 끝까지 서두르지 말고 말해 보세요."
+      : "새 질문에 답할 때는 문장 끝까지 서두르지 말고 말해 보세요.";
     listenFor = canHear ? "다시 들을 때 듣는 사람이 내용을 따라올 수 있는 속도인지 확인해 보세요." : "";
   } else if (goal?.id === "reading_completeness") {
     whyItMatters = goal.purpose || "답변의 핵심 내용이 빠지지 않도록 연습하는 단계예요.";
-    nextAction = "같은 문장을 다시 읽으면서 대본의 주요 단어를 빠뜨리지 말고 읽어 보세요.";
+    nextAction = "새 대본에서는 대본의 주요 단어를 빠뜨리지 말고 읽어 보세요.";
     listenFor = canHear ? "다시 들을 때 대본의 주요 단어가 모두 들리는지 확인해 보세요." : "";
   } else if (goal?.id === "answer_first") {
     whyItMatters = "첫 문장에서 생각을 먼저 말하면 듣는 사람이 답의 방향을 빨리 알 수 있어요.";
-    nextAction = "같은 질문에 다시 답하면서 첫 문장에 내 생각을 먼저 말해 보세요.";
+    nextAction = "새 질문에 답할 때는 첫 문장에 내 생각을 먼저 말해 보세요.";
     listenFor = canHear ? "다시 들을 때 첫 문장에 질문에 대한 생각이 먼저 나오는지 확인해 보세요." : "";
   } else if (reading) {
-    nextAction = "같은 문장을 다시 소리 내어 읽어 보세요.";
+    nextAction = "새 대본을 소리 내어 읽어 보세요.";
     listenFor = canHear ? "두 녹음을 들을 때 말이 끊기지 않고 이어지는지 비교해 보세요." : "";
   } else {
-    nextAction = "같은 질문에 한 번 더 내 말로 답해 보세요.";
+    nextAction = "새 질문에 내 말로 답해 보세요.";
     listenFor = canHear ? "다시 들을 때 전하고 싶은 말이 또렷하게 들리는지 비교해 보세요." : "";
   }
 
@@ -470,7 +468,7 @@ export function buildTakeFeedback(take = {}, opts = {}) {
     observations: observations.slice(0, 2),
     whyItMatters,
     listens,
-    nextAction: goal?.recommendation?.instruction || nextAction,
+    nextAction: take.impressionCoaching?.recommendedAction || nextAction,
     listenFor,
     goal: goal?.title || null,
     practiceGoal: goal,

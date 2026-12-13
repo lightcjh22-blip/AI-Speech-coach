@@ -12,7 +12,7 @@ const norm = normalizeCompareText;
 const mode = t => t.practiceMode || t.mode || 'read';
 export const audioAvailable = t => Boolean(t?.wavPath ? existsSync(t.wavPath) : t?.hasAudio === true);
 export const validTake = t => Boolean(t && t.status !== 'failed' && !isMockSttTake(t));
-const taskKey = t => `${mode(t)}:${mode(t) === 'free' ? norm(t.question) : norm(t.scriptText)}`;
+export const taskKey = t => `${mode(t)}:${mode(t) === 'free' ? norm(t.question) : norm(t.scriptText)}`;
 const validSpan = w => w && Number.isFinite(w.start) && Number.isFinite(w.end) && w.start >= 0 && w.end > w.start;
 const primaryTargets = t => (t.practiceGoal?.targets || []).filter(x => x.role === 'primary');
 
@@ -112,13 +112,19 @@ export const EXERCISES = Object.freeze([
     instruction: '표시된 경계까지 말하고 잠깐 쉰 다음, 나머지 내용을 이어 말해 보세요.', purpose: '서로 다른 내용을 구분하는 연습이에요.', feature: 'target_pause', patterns: ['continuous'], condition: 'sentence', observation: 'target_pause', limitation: '무음이 없다고 의미 전달에 실패한 것은 아니에요.' },
   { id: 'pause_actions', goalId: 'meaningful_pause', modes: ['read','field'], title: '한 문장 안에서 행동 나누기',
     instruction: '첫 번째 행동을 설명한 뒤 잠깐 쉬고, 두 번째 행동을 이어 말해 보세요.', purpose: '문장 사이에서 나누던 방법을 문장 안의 행동 순서에도 적용해요.', feature: 'target_pause', patterns: ['present'], condition: 'clause', observation: 'target_pause', limitation: '무음 외의 운율 경계는 이번 분석에 포함하지 않아요.' },
-  { id: 'pace_compare', goalId: 'speaking_pace', modes: ['read','field'], title: '같은 문장을 다른 속도로 읽기',
-    instruction: '같은 문장을 다시 읽되 마지막 행동을 설명하는 부분에 조금 더 여유를 두어 보세요.', purpose: '두 녹음을 비교해 내용을 따라 듣기 편한 방식을 찾아요.', feature: 'rate', patterns: ['available'], condition: 'text', observation: 'same_task_rate', limitation: '느려진 것을 실력 향상으로 판단하지 않아요.' },
-  { id: 'read_phrase', goalId: 'reading_completeness', modes: ['read','field'], title: '핵심 표현을 포함한 구절 다시 읽기',
+  { id: 'pace_compare', goalId: 'speaking_pace', modes: ['read','field'], title: '말끝까지 속도 조절하기',
+    instruction: '마지막 행동을 설명하는 부분에 조금 더 여유를 두어 보세요.', purpose: '두 녹음을 비교해 내용을 따라 듣기 편한 방식을 찾아요.', feature: 'rate', patterns: ['available'], condition: 'text', observation: 'same_task_rate', limitation: '느려진 것을 실력 향상으로 판단하지 않아요.' },
+  { id: 'read_phrase', goalId: 'reading_completeness', modes: ['read','field'], title: '핵심 표현 끝까지 읽기',
     instruction: '표시된 단어가 들어 있는 구절을 먼저 읽고, 이어서 전체 문장을 읽어 보세요.', purpose: '전하고 싶은 표현을 끝까지 말하는 연습이에요.', feature: 'target_reading', patterns: ['unconfirmed','confirmed'], condition: 'keyword', observation: 'transcript_coverage', limitation: '전사에 없다고 발음 누락을 확정하지 않아요.' },
+  { id: 'answer_pace', goalId: 'speaking_pace', modes: ['free'], title: '설명의 속도 조절하기',
+    instruction: '첫 문장을 짧게 말하고, 이유를 설명할 때는 듣는 사람이 따라올 여유를 주세요.', purpose: '질문에 맞는 속도를 찾아요.',feature:'rate',patterns:['available'],condition:'free',observation:'rate',limitation:'빠르기만으로 평가하지 않아요.' },
   { id: 'answer_reason', goalId: 'answer_first', modes: ['free'], title: '답 한 문장, 이유 한 문장',
     instruction: '질문에 대한 답을 먼저 한 문장으로 말하고, 다음 문장에 이유나 경험을 하나 덧붙여 보세요.', purpose: '듣는 사람이 답의 방향을 먼저 알 수 있게 구성해요.', feature: 'answer_first', patterns: ['self_review'], condition: 'free', observation: 'self_review', limitation: '결론 포함 여부는 자동 채점하지 않아요.' },
 ]);
+
+export function nextExercises(practiceMode, previousId) {
+  return EXERCISES.filter(x=>x.modes.includes(practiceMode) && x.goalId!==previousId);
+}
 
 function choose(selected, evidence, practiceMode) {
   const candidates = EXERCISES.filter(x => x.modes.includes(practiceMode)).map(exercise => {
@@ -136,7 +142,18 @@ function choose(selected, evidence, practiceMode) {
   const automatic = selected.filter(t => t.practiceGoal?.recommendation && !t.replayOfTakeId).slice(0, PRACTICE_RULES.maxAutomaticRepeats);
   const repeated = automatic.length === PRACTICE_RULES.maxAutomaticRepeats && automatic.every(t => t.practiceGoal.id === automatic[0].practiceGoal.id) ? automatic[0].practiceGoal.id : null;
   candidates.sort((a,b) => b.priority-a.priority || (b.pattern?.observedCount || 0)-(a.pattern?.observedCount || 0));
-  return candidates.find(c => c.exercise.goalId !== repeated) || candidates[0];
+  const last=selected[0];
+  const previousId=last?.practiceGoal?.id;
+  const options=candidates.filter(c=>c.exercise.goalId!==previousId && c.exercise.goalId!==repeated);
+  if (options.length) {
+    const recent=selected.slice(0,3).map(t=>t.practiceGoal?.id);
+    const preferred={keyword_emphasis:'pause_sentences',meaningful_pause:'pace_compare',
+      speaking_pace:'read_phrase',reading_completeness:'keyword_length'}[previousId];
+    const best=options.filter(c=>c.priority===options[0].priority);
+    return best.find(c=>c.exercise.id===preferred && !recent.includes(c.exercise.goalId))
+      || best.find(c=>!recent.includes(c.exercise.goalId) && c.exercise.id!=='answer_pace') || best[0];
+  }
+  return candidates.find(c=>c.exercise.goalId!==previousId) || candidates[0];
 }
 
 export function buildPersonalizedPractice(selected, practiceMode = mode(selected[0] || {})) {
@@ -167,7 +184,7 @@ export function buildPersonalizedPractice(selected, practiceMode = mode(selected
   const maintain = positive ? `경계를 확인할 수 있는 ${pause.eligibleCount}건 중 ${positive.observedCount}건에서 지정한 위치의 쉼을 확인했어요. 내용을 나누어 말할 때 활용해 보세요.` : null;
   const latest=scoped[0];
   const coach=latest?.impressionCoaching;
-  const suggested=coach && EXERCISES.find(e=>e.id===coach.exerciseId && e.modes.includes(practiceMode));
+  const suggested=coach && nextExercises(practiceMode,latest.practiceGoal?.id).find(e=>e.id===coach.exerciseId);
   if(suggested) {
     Object.assign(recommendation,{id:createHash('sha256').update(JSON.stringify([latest.id,coach])).digest('hex').slice(0,20),
       exerciseId:suggested.id,goalId:suggested.goalId,title:suggested.title,instruction:coach.recommendedAction,

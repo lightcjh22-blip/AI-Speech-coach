@@ -135,3 +135,37 @@ test('repeated pause recommendations use varied compatible scripts even offline'
     }
   }
 });
+
+test('completed ten-take radar blocks freeze between milestones, align metrics and preserve missing values',()=>{
+  const rows=Array.from({length:30},(_,i)=>take(i+1));
+  const radar=n=>buildSpeakingProfile(rows.slice(0,n)).radar;
+  assert.equal(radar(9).batch,0);
+  assert.equal(radar(10).axes[0].before,null);
+  assert.deepEqual(radar(19).axes,radar(10).axes);
+  assert.equal(radar(19).pending,9);
+  for(const row of rows.slice(10,20)){
+    row.listenerImpression.keywords[0].label='활기찬';
+    row.observations.fluency.pauseRatio=0;
+    row.observations.strength=null;
+  }
+  const second=radar(20);
+  assert.equal(second.axes[0].before,5);
+  assert.equal(second.axes[0].current,4);
+  assert.ok(second.axes[0].radius<second.axes[0].previousRadius);
+  assert.equal(second.axes[2].radius,null);
+  assert.equal(second.axes[3].radius,0);
+  assert.equal(second.axes[4].before,0);
+  assert.equal(second.axes[4].current,100);
+  assert.equal(radar(30).axes[0].previousRadius,second.axes[0].radius);
+  assert.deepEqual(buildSpeakingProfile([...rows.slice(0,20),take(3),{...take(24),status:'failed'}]).radar,second);
+});
+
+test('honorifics and the most recent emphasis are not recycled as the training target',()=>{
+  const answer='고객님께서 예약을 확인하시면 대기 순서를 알려 드리겠습니다.';
+  const cues=['고객님','예약','순서'].map(text=>({text,startIndex:answer.indexOf(text),endIndex:answer.indexOf(text)+text.length,priority:'primary'}));
+  const row=attachPracticeGoal({mode:'read',answer,semanticAnalysis:{status:'valid',emphasis:cues,pauses:[]}});
+  bindSemanticTargets(row,['예약']);
+  assert.equal(row.practiceGoal.targets[0].displayText,'순서');
+  assert.equal(row.strengthTargets[0],'순서를');
+  assert.doesNotMatch(row.practiceGoal.instruction,/고객님|예약/);
+});

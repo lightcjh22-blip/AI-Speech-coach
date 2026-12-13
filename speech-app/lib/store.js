@@ -277,7 +277,9 @@ export async function rememberIssuedScript(userId, script) {
   if (!user) return null;
   if (!Array.isArray(user.issuedScripts)) user.issuedScripts = [];
   if(!script.semanticAnalysis && script.mode!=="free") script.semanticAnalysis=await analyzeSemantics(script.answer,script.situation);
-  bindSemanticTargets(script);
+  const recentWords=user.issuedScripts.filter(row=>row.practiceGoal?.id==='keyword_emphasis')
+    .slice(0,3).flatMap(row=>row.practiceGoal.targets?.filter(t=>t.role==='primary').flatMap(t=>[t.surfaceText,t.displayText])||[]);
+  bindSemanticTargets(script,recentWords);
   const record = {
     semanticAnalysis:script.semanticAnalysis || null,
     id: script.id,

@@ -93,6 +93,7 @@ export function buildAxisReport(selected) {
         const v = intensity(t);
         return valid(v) && v.engine===ref.engine && v.unit===ref.unit ? v.intensity?.mean : null;
       },ref.unit || 'dB','평균 녹음 강도','녹음에 담긴 소리가 커졌어요.','녹음에 담긴 소리가 작아졌어요.'));
+      strength.engine=ref.engine;
     }
   }
   add('strength','성량·강약',strength,strength.metric==='평균 녹음 강도'
@@ -121,6 +122,7 @@ export function buildAxisReport(selected) {
       return keys.length ? (keys.some(k=>k.label===label)?100:0) : null;
     },'%','‘'+label+'’ 관찰 비율','이 인상이 더 자주 들렸어요.','이 인상이 나타난 비율이 줄었어요.',true);
     const evidence = rows.flatMap(listening).find(k=>k.label===label);
+    impression.keyword=label;
     add('impression','인상',impression,'AI가 들은 '+impression.count+'건 중 '+n+'건에서 ‘'+label+'’ 인상이 나타났어요. 한 녹음에서는 다음과 같이 들렸어요. '+evidence.observation);
   } else {
     const pitch = summary(rows,t=>valid(t.impressionCompare) && valid(speech(t).pitch)
@@ -152,4 +154,39 @@ export function buildAxisReport(selected) {
     }
   }
   return cards;
+}
+
+// Input is the complete, deduplicated history, newest first. Keep completed blocks stable.
+export function buildRadar(history) {
+  const total=history.length, pending=total%10, batch=Math.floor(total/10);
+  const block=n=>history.slice(pending+n*10,pending+n*10+10);
+  const rows=batch ? block(0) : history;
+  const prior=batch>=2 ? block(1) : [];
+  const cards=buildAxisReport(rows);
+  const previous=buildAxisReport(prior);
+  const baseline=batch>1 ? buildAxisReport(history.slice(-10)) : cards;
+  const axes=cards.map((card,i)=>{
+    let old=previous[i];
+    // Compare the same listener label in both blocks, even if the leading label changed.
+    if (card.id==='impression' && card.keyword) {
+      const observations=prior.map(listening).filter(k=>k.length);
+      old={...card,count:observations.length,average:mean(observations.map(keys=>keys.some(k=>k.label===card.keyword)?100:0))};
+    }
+    const compatible=other=>other.metric===card.metric && other.unit===card.unit && other.engine===card.engine;
+    const current=card.id==='impression'&&!card.keyword ? null : card.average;
+    const before=batch>=2 && compatible(old) && current!=null ? old.average : null;
+    const ref=compatible(baseline[i]) ? baseline[i].average : null;
+    // Percentages keep their natural range. Unbounded measures use the first batch as midpoint.
+    function radius(value) {
+      if (!Number.isFinite(value)) return null;
+      if (card.unit==='%') return value/100;
+      const center=ref??before??current;
+      const delta=value-center;
+      return .5+.5*delta/(Math.abs(delta)+Math.max(Math.abs(center),1));
+    }
+    return {id:card.id,label:card.label,metric:card.id==='impression'&&!card.keyword?'청취 인상':card.metric,unit:card.unit,
+      current,before,delta:before==null?null:current-before,count:current==null?0:card.count,
+      previousCount:before==null?0:old.count,radius:radius(current),previousRadius:radius(before)};
+  });
+  return {batch,pending,total,size:rows.length,axes};
 }

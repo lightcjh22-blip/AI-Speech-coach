@@ -8,6 +8,9 @@ import { validateImpressionCoaching, coachingCandidates } from './impressionCoac
 
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.OPENAI_CHAT_MODEL || "gpt-4o-mini";
+function nextCandidates(input) {
+  return coachingCandidates(input.practiceMode).filter(c=>c.goalId!==input.practiceGoal?.id);
+}
 const stringSchema={type:'string'};
 const arraySchema=items=>({type:'array',items});
 const objectSchema=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
@@ -20,8 +23,9 @@ export function coachResponseFormat(input) {
       strengths:{...arraySchema(stringSchema),description:'최대 3개의 짧은 한국어 관찰'},
       targetDifferences:{...arraySchema(stringSchema),description:'목표와 다른 점 최대 3개. 목표가 없으면 빈 배열.'},
       recommendedAction:{...stringSchema,description:'다음 녹음에서 실천할 구체적 행동 하나. 500자 이내.'},
-      practiceSuggestion:{type:'string',enum:['same_script','next_script']},
-      exerciseId:{type:'string',enum:coachingCandidates(input.practiceMode).map(c=>c.id)},
+      goalOutcome:{type:'string',enum:['achieved','needs_practice','uncertain']},
+      practiceSuggestion:{type:'string',enum:['next_script']},
+      exerciseId:{type:'string',enum:nextCandidates(input).map(c=>c.id)},
       evidenceQuotes:arraySchema(stringSchema),
     }),
   })}};
@@ -94,9 +98,12 @@ async function liveCoach(input) {
 - 청취자가 알아야 할 핵심 정보(행동, 이유, 시간, 결과 등)를 실제 문맥에서 고르세요. 모든 답변을 '중요한 단어 살려 말하기'로 반복하지 마세요. 이번 관찰에 맞는 구체적 연습 하나와 왜 필요한지를 제안하세요.
 - 의미상 강조를 제안하는 것과 실제 강세가 부족하다고 판정하는 것을 구분하세요. F0·강도 범위만으로 단조로움이나 감정 상태를 단정하지 마세요. 동일 에너지·리듬 여부의 판단 근거가 없으면 판단하지 마세요.
 - '자신감 점수'나 임의의 속도 기준을 만들지 마세요.
+- 이번 녹음의 목표와 근거를 먼저 대조하세요. goalOutcome은 목표 행동이 확인될 때만 achieved, 보완 근거가 있을 때 needs_practice, 근거가 부족하면 uncertain입니다. 단순한 세기 차이, 전사 일치만으로 성공을 단정하지 마세요.
+- 사용자가 이미 해낸 행동은 관찰 근거와 함께 짚고 다음 단계로 넘어가세요. 이전 목표 단어나 호칭을 새 과제로 되풀이하지 마세요. 이전 대화에 나온 목표와 이번 회차의 목표를 섞지 마세요.
+- 다음 연습은 새 대본입니다. 후보 중 이번 목표와 다른 기술을 고르고, 최근에 다룬 목표, 실제 청취, 측정 근거, 목표 인상을 종합해 선택 이유와 새 문장에서도 실행할 행동 하나를 자연스럽게 연결하세요. 이전 대본을 다시 읽으라고 시키지 마세요. feedbackText와 recommendedAction을 같은 방향으로 작성하세요.
 - JSON만 출력.
 스키마: {"feedbackText":string,"habits":string[],"clips":[{"start":number,"end":number,"label":string,"reason":string}]}
-currentImpression.status가 valid이면 impressionCoaching도 필수: {strengths:string[],targetDifferences:string[],recommendedAction:string,practiceSuggestion:"same_script"|"next_script",exerciseId:string,evidenceQuotes:string[]}. exerciseId는 제공한 후보 중 하나입니다. evidenceQuotes는 실제 전사에 있는 구절만 사용하세요.`;
+currentImpression.status가 valid이면 impressionCoaching도 필수: {strengths:string[],targetDifferences:string[],recommendedAction:string,goalOutcome:"achieved"|"needs_practice"|"uncertain",practiceSuggestion:"next_script",exerciseId:string,evidenceQuotes:string[]}. exerciseId는 제공한 후보 중 하나입니다. evidenceQuotes는 실제 전사에 있는 구절만 사용하세요.`;
 
   const statedGoal = String(input.practiceGoal?.title || input.profile?.goal || input.goal || "").trim();
   const user = `프로필: ${input.profile?.age || "?"}세 직군=${input.profile?.job || ""} 상황=${input.profile?.situation} 모드=${input.practiceMode || ""}
@@ -106,7 +113,7 @@ currentImpression.status가 valid이면 impressionCoaching도 필수: {strengths
 전사: ${input.transcript}
 정렬: ${align}
 측정: ${obs}
-통합 인상 자료: ${JSON.stringify({targetImpression:input.targetImpression,practiceGoal:input.practiceGoal,currentImpression:input.currentImpression,accumulatedImpression:input.accumulatedImpression,previousPractice:input.previousPractice,semanticAnalysis:input.semanticAnalysis,candidates:coachingCandidates(input.practiceMode)})}
+통합 인상 자료: ${JSON.stringify({targetImpression:input.targetImpression,practiceGoal:input.practiceGoal,currentImpression:input.currentImpression,accumulatedImpression:input.accumulatedImpression,previousPractice:input.previousPractice,semanticAnalysis:input.semanticAnalysis,recentGoals:input.recentGoals,candidates:nextCandidates(input)})}
 실제 전사 대조·측정 근거: ${JSON.stringify({textComparison:input.alignment?.textComparison, words:input.words, observations:input.observations, verified:input.verifiedCoaching})}
 이전:
 ${prior || "(첫 세션)"}`;

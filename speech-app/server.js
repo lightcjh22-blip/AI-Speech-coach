@@ -44,7 +44,7 @@ import { alignScript } from "./lib/align.js";
 import { actualProsodyEvidence } from './lib/prosodyEvidence.js';
 import { buildTakeFeedback } from "./lib/takeFeedback.js";
 import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
-import { EXERCISES, applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
+import { taskKey, EXERCISES, applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
 import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
 import { promptForUi, speakingText, STRENGTH_DRILL, CONSONANT_DRILLS } from "./lib/scripts.js";
@@ -84,7 +84,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
 const activeUploads = new Set();
-const ASSET_VERSION = "20261214j";
+const ASSET_VERSION = "20261214k";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 if(process.env.NODE_ENV==='production'&&geminiEnabled()) void logRecentListenerFailures();
@@ -93,6 +93,16 @@ const WAV_DIR = path.join(DATA_DIR, "wav");
 const CLIPS_DIR = path.join(DATA_DIR, "clips");
 const TTS_DIR = path.join(DATA_DIR, "tts");
 const TAKES_DIR = path.join(DATA_DIR, "takes");
+
+function completedScripts(takes) {
+  const counts=new Map();
+  for(const t of takes||[]) {
+    if(t.status!=='complete'||storedAnalysisFailure(t)) continue;
+    const key=taskKey(t);
+    counts.set(key,(counts.get(key)||0)+1);
+  }
+  return new Set([...counts].filter(([,n])=>n>=2).map(([key])=>key));
+}
 
 function lastPracticeGoalId(user) {
   return (
@@ -103,8 +113,8 @@ function lastPracticeGoalId(user) {
 }
 
 function exerciseFocus(user, mode) {
-  const coach=buildSpeakingProfile(user?.takes || [],mode).latestImpressionCoaching;
-  return EXERCISES.find(e=>e.id===coach?.exerciseId)?.title || "";
+  if (!user?.takes?.length) return "";
+  return buildSpeakingProfile(user.takes,mode).recommendation?.title || "";
 }
 
 function recentScriptHints(user) {
@@ -477,7 +487,7 @@ app.get("/api/scripts", requireSession(), async (req, res) => {
     situation,
     mode,
     queue: await peekQueue(userId, situation, mode, jobTitle, {
-      ...user?.profile, recentScripts: recentScriptHints(user), focus:exerciseFocus(user,mode),
+      ...user?.profile, completed:completedScripts(user?.takes), recentScripts: recentScriptHints(user), focus:exerciseFocus(user,mode),
     }),
     strengthDrill: STRENGTH_DRILL,
     consonantDrills: CONSONANT_DRILLS,
@@ -508,7 +518,7 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
       focus: exerciseFocus(user, mode),
       experience: body.experience || "신입",
       lastGoalId: lastPracticeGoalId(user),
-      recentScripts: recentScriptHints(user),
+      completed:completedScripts(user?.takes), recentScripts: recentScriptHints(user),
     };
     const script = await nextSpoken(req.sessionUserId,sit,mode,scriptContext);
     await rememberIssuedScript(req.sessionUserId,script);
@@ -575,7 +585,7 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       focus: exerciseFocus(user, practiceMode),
       experience: profile.experience,
       lastGoalId: lastPracticeGoalId(user),
-      recentScripts: recentScriptHints(user),
+      completed:completedScripts(user?.takes), recentScripts: recentScriptHints(user),
     };
     const script = await nextSpoken(userId, situation, practiceMode, scriptContext);
     await rememberIssuedScript(userId, script);
@@ -651,7 +661,7 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
       focus: exerciseFocus(user, mode),
       experience: body.experience,
       lastGoalId: lastPracticeGoalId(user),
-      recentScripts: recentScriptHints(user),
+      completed:completedScripts(user?.takes), recentScripts: recentScriptHints(user),
     };
     const script = await nextSpoken(userId, sit, mode, scriptContext);
     await rememberIssuedScript(userId, script);
@@ -673,6 +683,8 @@ app.post("/api/scripts/replay", requireSession(), scriptsNextLimiter, async (req
     const takeId = String(req.body?.takeId || "").trim();
     const take = takeId ? await getTake(userId, takeId) : null;
     if (!take) return res.status(404).json({ error: "take not found" });
+    if(completedScripts((await getUser(userId))?.takes).has(taskKey(take)))
+      return res.status(409).json({code:'practice_limit',message:'이 대본은 두 번 연습했어요. 새 대본으로 넘어갈게요.'});
     const script = attachPracticeGoal(
       {
         id: take.scriptId || `replay_${take.id}`,
@@ -713,7 +725,7 @@ app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async
     if (!dailyBudgetOk(req, res, 'scripts')) return;
     const pauseKind = current.goalId==='meaningful_pause' ? EXERCISES.find(e=>e.id===current.exerciseId)?.condition : null;
     const source = await nextSpoken(userId, profile.situation || '면접', mode, { ...profile, focus:current.title, preferGoal:current.goalId, pauseKind,
-      lastGoalId: lastPracticeGoalId(user), recentScripts: recentScriptHints(user) });
+      lastGoalId: lastPracticeGoalId(user), completed:completedScripts(user?.takes), recentScripts: recentScriptHints(user) });
     const script = applyRecommendation({ ...source, id: `practice_${randomUUID()}`, mode }, current);
     await rememberIssuedScript(userId, script);
     res.json({ script, prompt: promptForUi(script), speakingText: speakingText(script) });
@@ -831,7 +843,7 @@ app.post(
   const tAll = Date.now();
   let failureRecord = null;
   let listenerPromise = null;
-  let uploadLock = null;
+  let uploadLock = null, taskLock = null;
   let activeStage = "audio";
 
   try {
@@ -916,6 +928,12 @@ app.post(
       const history=await listHistory(userId),row=history.takes.find(t=>t.id===duplicate.id);
       return res.json({...row,takeId:row.id,axes:history.axes,speakingProfile:history.speakingProfile,providers:providerStatus(),nextScript:null,audio:{takeId:row.id,fullUrl:row.hasAudio?`/api/takes/${userId}/${row.id}/audio`:null},reused:true});
     }
+    const task=taskKey({practiceMode,scriptText,question});
+    if (scriptId && completedScripts(prior.takes).has(task))
+      return res.status(409).json({code:'practice_limit',message:'이미 두 번 연습한 대본이에요. 새 대본으로 넘어갈게요.'});
+    if(scriptId && activeUploads.has(userId+':task:'+task))
+      return res.status(409).json({message:'이 대본의 녹음을 분석하고 있어요.'});
+    if(scriptId) {taskLock=userId+':task:'+task;activeUploads.add(taskLock);}
     uploadLock=lockKey;activeUploads.add(uploadLock);
     // Persist original under takes/
     const origDest = path.join(
@@ -1036,6 +1054,8 @@ app.post(
     failureRecord.semanticAnalysis = semanticAnalysis;
     const previousPractice = prior.takes.find(t=>t.id===bound.replayOfTakeId);
     const coachInput = {
+      recentGoals:prior.takes.filter(t=>t.status==='complete'&&t.practiceMode===practiceMode).slice(-4)
+        .map(t=>({title:t.practiceGoal?.title,outcome:t.impressionCoaching?.goalOutcome})),
       targetImpression: goal,
       currentImpression: listenerImpression,
       accumulatedImpression: aggregateImpressions(prior.takes),
@@ -1172,7 +1192,7 @@ app.post(
       const summary=await summarizeImpressions(afterTakes);
       if(summary) await updateTakeInPlace(userId,takeId,{impressionSummary:summary});
     }
-    // Keep the next question behind an explicit user choice so this take and the next practice stay separate.
+    // The client requests the next task after displaying the saved feedback.
     const nextScript = null;
 
     res.json({
@@ -1258,6 +1278,7 @@ app.post(
     res.status(503).json({ error: 'analysis_unavailable', ...failure, takeId, recordingSaved, measurementDetails });
   } finally {
     if(uploadLock)activeUploads.delete(uploadLock);
+    if(taskLock)activeUploads.delete(taskLock);
     await safeUnlink(uploaded.path);
   }
 });

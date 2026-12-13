@@ -7,6 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
  */
 
 import { scriptsFor, validateScriptCandidate } from "./scripts.js";
+import { taskKey } from './personalizedPractice.js';
 import { generateScripts } from "./scriptGen.js";
 import { jobQueueKey } from "./occupations.js";
 import { attachPracticeGoal, goalFitsScript, phraseBoundary } from "./practiceGoals.js";
@@ -94,6 +95,7 @@ function history(userId, ctx) {
 }
 
 function eligible(item, situation, mode, ctx, seen) {
+  if (ctx.completed?.has(taskKey({practiceMode:mode,question:item.question,scriptText:item.answer}))) return false;
   return validateScriptCandidate(item,{
     situation,mode,recentAnswers:seen.map(s=>s.answer),recentQuestions:seen.map(s=>s.question).filter(Boolean),
   }).ok && (!ctx.preferGoal || goalFitsScript(ctx.preferGoal,item))

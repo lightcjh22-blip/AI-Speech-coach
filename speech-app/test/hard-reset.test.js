@@ -50,10 +50,11 @@ test('reset confirmation cancel has no side effects; success clears local identi
   const source=await fs.readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const fn=source.slice(source.indexOf('  async function restartFromOpening()'),source.indexOf('  function pickMimeType()'));
   const removed=[],requests=[];let confirmed=false,navigated='',stopped=0;
-  const context=vm.createContext({recording:false,sending:false,USER_KEY:'speechCoachUserId',userId:'owner',URL,
+  const context=vm.createContext({recording:false,sending:false,changingScript:false,USER_KEY:'speechCoachUserId',userId:'owner',URL,
     window:{confirm:()=>confirmed,alert:()=>{},location:{href:'https://example.test/',assign:value=>navigated=value}},document:{getElementById:()=>({disabled:false})},
     localStorage:{removeItem:key=>removed.push(key)},sessionStorage:{removeItem:key=>removed.push(key)},
     stopTakePlayback:()=>stopped++,clearPending:()=>{},setStatus:()=>{},fetch:async(...args)=>{requests.push(args);return {ok:true,json:async()=>({deleted:true})};}});
   vm.runInContext(fn,context);await context.restartFromOpening();assert.equal(requests.length,0);assert.equal(stopped,0);assert.equal(navigated,'');
-  confirmed=true;await context.restartFromOpening();assert.equal(JSON.parse(requests[0][1].body).confirmDelete,true);assert.ok(removed.includes('speechCoachDisplayName'));assert.ok(removed.includes('speechOpeningSeen'));assert.match(navigated,/opening=1/);assert.match(navigated,/welcome=1/);
+  confirmed=true;context.changingScript=true;await context.restartFromOpening();assert.equal(requests.length,0);
+  context.changingScript=false;await context.restartFromOpening();assert.equal(JSON.parse(requests[0][1].body).confirmDelete,true);assert.ok(removed.includes('speechCoachDisplayName'));assert.ok(removed.includes('speechOpeningSeen'));assert.match(navigated,/opening=1/);assert.match(navigated,/welcome=1/);
 });

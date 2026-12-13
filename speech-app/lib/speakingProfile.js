@@ -1,4 +1,4 @@
-import { buildAxisReport } from './axisReport.js';
+import { buildAxisReport, buildRadar } from './axisReport.js';
 import { aggregateImpressions } from './listenerImpression.js';
 /**
  * Recent speaking profile from stored takes.
@@ -105,7 +105,8 @@ function basisLabel(count) {
  * @param {object[]} takes full stored history for one user
  */
 export function buildSpeakingProfile(takes = [], practiceMode) {
-  const selected = selectRecentValidTakes(takes);
+  const history = selectRecentValidTakes(takes, Infinity);
+  const selected = history.slice(0,PROFILE_LIMIT);
   const personalized = buildPersonalizedPractice(selected, practiceMode);
   const count = selected.length;
   const vowelTakes = selected.filter(hasValidVowel);
@@ -142,6 +143,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
   return {
     ...personalized,
     axisReport: buildAxisReport(selected),
+    radar: buildRadar(history),
     listenerProfile:aggregateImpressions(takes),
     latestImpressionCoaching:selected[0]?.impressionCoaching || null,
     measurementDetails: recentMeasurementDetails(takes),

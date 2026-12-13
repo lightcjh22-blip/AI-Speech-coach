@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-for (const ok of [true,false]) test(`recording submission ${ok ? 'keeps current script until explicit choice' : 'does not advance on failure'}`,async()=>{
+for (const ok of [true,false]) test(`recording submission ${ok ? 'advances after feedback' : 'does not advance on failure'}`,async()=>{
   const source=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   const begin=source.indexOf('  async function sendPending()');
   const end=source.indexOf('  async function replayTakeScript',begin);
@@ -16,10 +16,10 @@ for (const ok of [true,false]) test(`recording submission ${ok ? 'keeps current 
     appendMessage(){return {dataset:{},querySelector(){return {innerHTML:''};},previousElementSibling:null};},
     renderFeedbackCard(){events.push('feedback');return 'feedback';},escapeHtml:String,console:{warn(){}},fetchOpts:{},
     fetch:async()=>({ok,json:async()=>ok?{takeId:'take',speakingProfile:{recommendation:{id:'recommended'}}}:{error:'failed'}}),
-    startRecommendation:async(id)=>{assert.equal(context.sending,false);assert.equal(id,'recommended');events.push('next-script');}
+    startRecommendation:async(id)=>{assert.equal(context.sending,false);assert.equal(id,'recommended');events.push('next-script');return true;}
   };
   vm.createContext(context);vm.runInContext(source.slice(begin,end),context);
   await context.sendPending();
-  assert.deepEqual(events,ok?['feedback']:[]);
+  assert.deepEqual(events,ok?['feedback','next-script']:[]);
   assert.equal(context.sending,false);
 });

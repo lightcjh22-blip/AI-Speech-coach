@@ -1160,3 +1160,7 @@ body.profile-open .atmosphere::after { display: none; }
 .axis-report article h3 { font-size: 1rem; margin: 0; color: var(--accent); }
 .axis-report article p { margin: .35rem 0; overflow-wrap: anywhere; line-height: 1.6; }
 .axis-report .axis-change { font-size: .92rem; }
+
+.radar-stat {display:grid;grid-template-columns:1fr auto;gap:.25rem;font-size:.84rem;padding:.55rem 0}
+.radar-stat progress,.radar-stat small {grid-column:1/-1;width:100%;line-height:1.6;font-size:.8rem}
+.radar-stat progress {height:.42rem;accent-color:#096452}

@@ -79,7 +79,7 @@ export function validateImpressionCoaching(x,input) {
   const clean=v=>typeof v==='string'&&v.length<=500&&!/\d+\s*(Hz|dB|%|점)|성격|우울증|자신감 점수/i.test(v);
   if(x.strengths.length>3||x.targetDifferences.length>3||![...x.strengths,...x.targetDifferences,x.recommendedAction].every(clean))throw new Error('invalid_impression_coaching');
   const quotes=Array.isArray(x.evidenceQuotes)?x.evidenceQuotes.filter(q=>typeof q==='string').slice(0,4):[];
-  return {strengths:x.strengths,targetDifferences:input.targetImpression?x.targetDifferences:[],recommendedAction:x.recommendedAction,practiceSuggestion:x.practiceSuggestion,exerciseId:x.exerciseId,targetImpression:input.targetImpression||'',evidenceReferences:quotes.map(quote=>({quote,span:verifiedQuoteSpan(quote,input.words,input.durationSec)})),version:'1.0'};
+  return {goalOutcome:['achieved','needs_practice'].includes(x.goalOutcome)?x.goalOutcome:'uncertain',strengths:x.strengths,targetDifferences:input.targetImpression?x.targetDifferences:[],recommendedAction:x.recommendedAction,practiceSuggestion:x.practiceSuggestion,exerciseId:x.exerciseId,targetImpression:input.targetImpression||'',evidenceReferences:quotes.map(quote=>({quote,span:verifiedQuoteSpan(quote,input.words,input.durationSec)})),version:'1.0'};
 }
 export function impressionComparison(take,prior=[]) {
   const previous=prior.find(t=>t.id===take.replayOfTakeId);

@@ -133,7 +133,7 @@ check("practice card copy uses observations and hides raw measures", () => {
   assert.ok(fb.listens.some((item) => item.label === "잠깐 멈춘 부분 듣기"));
   assert.ok(fb.listens.some((item) => item.kind === "words" && item.spans?.length === 2));
   assert.equal(fb.listens.filter((item) => item.kind === "words").length, 1);
-  assert.match(fb.nextAction, /같은 문장/);
+  assert.match(fb.nextAction, /새 대본/);
   assert.ok(fb.listenFor);
   assert.equal(String(fb.whyItMatters || "").includes("목표에 적혀 있지 않아요"), false);
   assert.equal(String(fb.whyItMatters || "").includes("잘못했다고 보지 않아요"), false);
@@ -165,7 +165,7 @@ check("scripted read with a goal connects the observation to that goal", () => {
   assert.equal(fb.observations[0], "‘예약’보다 ‘변경’을 더 크게 말했어요.");
   assert.equal(fb.goal, null);
   assert.equal(String(fb.whyItMatters || "").includes("핵심 단어를 또렷하게"), false);
-  assert.match(fb.nextAction, /같은 문장/);
+  assert.match(fb.nextAction, /새 대본/);
   assert.match(fb.listenFor, /이어지는지/);
   assert.equal(fb.pronunciation.text.includes("크게"), false);
   assert.equal(fb.whyItMatters.includes("2/5"), false);
@@ -191,7 +191,7 @@ check("free answer with unknown goal is not judged as a mistake", () => {
   assert.equal(fb.goal, null);
   assert.equal(String(fb.whyItMatters || "").includes("차분하고 신뢰감 있게"), false);
   assert.equal(/잘못|실수했|틀렸|실수로 보지/.test(`${fb.whyItMatters} ${fb.observations.join(" ")}`), false);
-  assert.match(fb.nextAction, /같은 질문/);
+  assert.match(fb.nextAction, /새 질문/);
   assert.match(fb.listenFor, /다시 들을 때/);
   assert.equal(fb.observations[0], "‘고객’보다 ‘문의’를 더 크게 말했어요.");
 });

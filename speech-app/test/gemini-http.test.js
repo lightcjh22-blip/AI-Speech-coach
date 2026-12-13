@@ -75,6 +75,10 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
     assert.equal(replay.script.answer,script.answer);script=replay.script;
     expectedTarget='';const second=await send(450,'');assert.equal(second.status,200);assert.equal(second.data.feedback.impressionCoaching.targetImpression,'');assert.deepEqual(second.data.feedback.impressionCoaching.targetDifferences,[]);
     assert.equal(second.data.feedback.impressionComparison.previousTakeId,first.data.takeId);
+    const limited=await realFetch(base+'/api/scripts/replay',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({takeId:first.data.takeId})});
+    assert.equal(limited.status,409);
+    assert.equal((await send(455,'')).data.code,'practice_limit');
+    script=fresh.script;
     failGemini=true;const failed=await send(460,'');assert.equal(failed.status,503);assert.equal(failed.data.code,'gemini');
     const after=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());
     assert.equal(after.speakingProfile.listenerProfile.count,2);assert.equal(after.takes.find(t=>t.id===failed.data.takeId).feedback,null);
@@ -84,5 +88,28 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
     const gone=await realFetch(base+`/api/takes/${session.userId}/${first.data.takeId}/audio`,{headers:{Cookie:cookie}});assert.equal(gone.status,404);
     const restored=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());assert.equal(restored.speakingProfile.listenerProfile.count,1);
     assert.equal(restored.takes.find(t=>t.id===second.data.takeId).feedback.impressionComparison,null);
+    // A stale coach keeps asking for the first exercise and the generator returns the same answer.
+    // The actual issued and saved goals must follow the new script, even then.
+    failGemini=false;
+    const seen=new Set();
+    for(let i=0;i<6;i++) {
+      assert.ok(script.answer && !seen.has(script.answer));
+      seen.add(script.answer);
+      const current=script.practiceGoal;
+      const response=await send(510+i*20,'');
+      assert.equal(response.status,200,JSON.stringify(response.data.error));
+      const {feedback,speakingProfile}=response.data;
+      assert.equal(feedback.practiceGoal.id,current.id);
+      assert.deepEqual(feedback.practiceGoal.targets.map(t=>t.surfaceText),current.targets.map(t=>t.surfaceText));
+      if(feedback.goalWord) assert.ok(!feedback.goalWord.includes('고객님'));
+      const next=speakingProfile.recommendation;
+      assert.notEqual(next.goalId,current.id);
+      const reply=await realFetch(base+'/api/scripts/recommended',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({recommendationId:next.id})});
+      assert.equal(reply.status,200);
+      script=(await reply.json()).script;
+      assert.equal(script.practiceGoal.id,next.goalId);
+      assert.ok(script.practiceGoal.targets.every(t=>script.answer.includes(t.surfaceText)));
+    }
+    assert.equal(seen.size,6);
   } finally {globalThis.fetch=realFetch;await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});}
 });
