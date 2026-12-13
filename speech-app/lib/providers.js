@@ -5,7 +5,6 @@
 import * as sttMod from "./stt.js";
 import * as openaiCoach from "./coach.js";
 import { hasElevenLabs } from "./elevenlabs.js";
-import { hasEtri, etriEnabled } from "./etri.js";
 import { parselmouthAvailable } from "./acoustics.js";
 
 function envFlag(name) {
@@ -29,7 +28,6 @@ export function providerStatus() {
   const keys = {
     elevenlabs: hasElevenLabs(),
     openai: envFlag("OPENAI_API_KEY"),
-    etri: hasEtri(),
     session: envFlag("SESSION_SECRET"),
   };
   let mode = "fallback";
@@ -40,7 +38,6 @@ export function providerStatus() {
     stt,
     llm: liveLlm ? "openai" : "mock",
     tts: keys.elevenlabs ? "elevenlabs" : "unavailable",
-    etri: !etriEnabled() ? 'disabled' : keys.etri ? "configured" : "held",
     liveStt,
     liveLlm,
     mode,
@@ -48,7 +45,6 @@ export function providerStatus() {
     // Legacy aliases used by the UI mode badge
     hasApiKey: keys.openai,
     hasElevenLabs: keys.elevenlabs,
-    hasEtri: keys.etri,
     // Honest: deferred only when engines absent — callers must not treat as done
     formants: analysisWorker
       ? "worker_configured"

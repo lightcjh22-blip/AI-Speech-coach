@@ -139,8 +139,7 @@ export const STRENGTH_DRILL = {
 };
 
 /**
- * Consonant contrast readings (ㄷ·ㄸ·ㅌ) — one sentence per take, ETRI scripted only.
- * UI must show sentence-level ETRI score only; never invent per-phoneme results.
+ * Consonant contrast readings (ㄷ·ㄸ·ㅌ) — one sentence per take.
  */
 export const CONSONANT_DRILLS = [
   {

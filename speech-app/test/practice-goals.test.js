@@ -274,7 +274,7 @@ await check("quoted words choose particles from the final syllable", async () =>
   });
   assert.ok(
     consonantComplete.observations.some((line) =>
-      line.includes("굵게 표시된 ‘주문’이 이번 전사에서 바로 확인되지 않았어요.")
+      line.includes("대본의 주요 ‘주문’이 이번 전사에서 바로 확인되지 않았어요.")
     )
   );
 
@@ -292,7 +292,7 @@ await check("quoted words choose particles from the final syllable", async () =>
   });
   assert.ok(
     vowelComplete.observations.some((line) =>
-      line.includes("굵게 표시된 ‘사과’가 이번 전사에서 바로 확인되지 않았어요.")
+      line.includes("대본의 주요 ‘사과’가 이번 전사에서 바로 확인되지 않았어요.")
     )
   );
 
@@ -570,7 +570,7 @@ await check("HTTP binds the viewed script goal and keeps it after script change,
     assert.equal(saved.practiceGoal.id, scriptA.practiceGoal.id);
     assert.equal(saved.scriptId, scriptA.id);
     assert.equal(etriCalls, 0);
-    assert.equal(saved.etri.reasonCode, 'disabled_by_configuration');
+    assert.equal('etri' in saved, false);
     assert.equal(result.axes.unlockedCount, 5);
     assert.equal(saved.coachMode, 'live');
 

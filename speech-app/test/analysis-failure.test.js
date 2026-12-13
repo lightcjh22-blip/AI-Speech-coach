@@ -25,17 +25,13 @@ test('chat restores unrecorded examples and every recording without duplicating 
   assert.match(events.at(-1).html,/서버 인증 오류/);
 });
 
-test('required provider failures block assessment; free answers skip ETRI by design', () => {
+test('required provider failures block assessment', () => {
   for (const [stage, result] of [
     ['audio',{ok:false}], ['stt',{text:'대본을 복사한 모의 전사',mode:'fallback',provider:'mock'}],
     ['stt',{text:'',mode:'live',provider:'elevenlabs'}], ['acoustics',{valid:false}],
-    ['etri',{status:'held',reason:'ETRI HTTP 401'}], ['etri',{status:'valid',rawScore:null}],
     ['coach',{mode:'fallback',feedbackText:'정상 평가처럼 보이는 문장'}],
   ]) assert.throws(()=>requireAnalysisStage(stage,result), AnalysisError);
-  assert.doesNotThrow(()=>requireAnalysisStage('etri',{status:'skipped'},'free'));
-  assert.doesNotThrow(()=>requireAnalysisStage('etri',{status:'valid',rawScore:1},'read'));
-  const failure = storedAnalysisFailure({practiceMode:'read',etri:{status:'held',reason:'ETRI HTTP 401',detail:'private vendor body'}});
-  assert.equal(failure.code,'etri_authentication');
+  const failure = storedAnalysisFailure({status:"failed",pipelineError:{code:"stt"}});
   assert.match(failure.message,/평가와 다음 연습 안내를 중단/);
   assert.doesNotMatch(failure.message,/private vendor body|401/);
 });

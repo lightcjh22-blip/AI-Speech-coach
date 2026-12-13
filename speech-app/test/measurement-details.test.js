@@ -6,14 +6,6 @@ import {buildSpeakingProfile} from '../lib/speakingProfile.js';
 import {computeAxes} from '../lib/axes.js';
 import {actualProsodyEvidence} from '../lib/prosodyEvidence.js';
 import {generateFeedback} from '../lib/coach.js';
-import {pronunciationFailureCode} from '../lib/pronunciationStatus.js';
-
-test('ETRI 403 distinguishes gateway restrictions from invalid credentials',()=>{
-  assert.equal(pronunciationFailureCode({reason:'ETRI HTTP 403',detail:'Daily Limit Exceeded'}),'rate_limit');
-  assert.equal(pronunciationFailureCode({reason:'ETRI HTTP 403',detail:'Not Allowed IP'}),'ip_restricted');
-  assert.equal(pronunciationFailureCode({reason:'ETRI HTTP 403',detail:'Blocked KEY'}),'key_blocked');
-  assert.equal(pronunciationFailureCode({reason:'ETRI HTTP 403',detail:'Invalid Key'}),'authentication');
-});
 
 test('ordered comparison catches replacements, repetitions and omissions without claiming ASR is truth',()=>{
   assert.equal(compareTranscript('세 시입니다','3시입니다').status,'matched');

@@ -37,55 +37,25 @@ export function isMockSttTake(take) {
   return false;
 }
 
-/** 5-point ETRI raw score. Low scores still count as a completed evaluation. */
-export function etriScoreNumber(raw) {
-  const n = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isFinite(n)) return null;
-  if (n < 1 || n > 5) return null;
-  return n;
-}
-
 export function isScriptedReadingTake(take) {
   const mode = take?.practiceMode;
   if (mode === "free" || mode === "내 말로 답하기" || mode === "내말로") return false;
   return mode === "read" || mode === "field" || !mode;
 }
 
-/**
- * Scripted reading with a successful ETRI evaluation and a numeric score on the 5-point scale.
- * Free answers, failed/held/skipped evaluations, mock STT, and failed takes do not count.
- */
-export function isValidEtriEvidence(take) {
-  if (!take || take.status === "failed") return false;
-  if (isMockSttTake(take)) return false;
-  if (!isScriptedReadingTake(take)) return false;
-  const etri = take.etri;
-  if (!etri || etri.status !== "valid") return false;
-  return etriScoreNumber(etri.rawScore) != null;
-}
-
-function takeTime(take) {
-  const t = Date.parse(take?.createdAt || "");
-  return Number.isFinite(t) ? t : 0;
-}
-
-function clarityHint(etriLatest, hasVowelEvidence) {
-  if (etriLatest) {
-    return `최근 대본 읽기 발음평가: ${etriLatest.rawScore}/5점. 이 점수는 해당 대본을 읽은 결과예요.`;
-  }
+function clarityHint(hasVowelEvidence) {
   if (hasVowelEvidence) return "여러 녹음에서 같은 모음을 비교할 수 있어요.";
   return "전사와 단어 시간 정보가 확보되면 발음 점검 후보를 확인할 수 있어요. 개별 음소의 정확도 점수는 제공하지 않아요.";
 }
 
 /**
  * Recompute unlock state from stored valid observations across takes.
- * @param {Array<object>} takes — history takes with observations / etri / impression
+ * @param {Array<object>} takes — history takes with observations / impression
  */
 export function computeAxes(takes = []) {
   const evidence = {
     rate: [],
     clarity: [], // { vowel, takeId }
-    etri: [], // { takeId, rawScore, createdAt, scriptText }
     transcript: [],
     strength: [],
     fluency: [],
@@ -126,18 +96,6 @@ export function computeAxes(takes = []) {
       seenFileKeys.add(key);
     }
 
-    if (isValidEtriEvidence(take)) {
-      const key = `clarity-etri:${fileKey}`;
-      if (!seenFileKeys.has(key)) {
-        evidence.etri.push({
-          takeId: take.id,
-          rawScore: etriScoreNumber(take.etri.rawScore),
-          createdAt: take.createdAt || null,
-          scriptText: take.scriptText || "",
-        });
-        seenFileKeys.add(key);
-      }
-    }
 
     if (obs.strength?.status === "valid" || (obs.intensityPraat?.status === 'valid' && Number.isFinite(obs.intensityPraat.intensity?.mean))) {
       const key = `strength:${fileKey}`;
@@ -178,11 +136,7 @@ export function computeAxes(takes = []) {
   }
   const vowelsWith2 = Object.entries(byVowel).filter(([, set]) => set.size >= 2);
   if (vowelsWith2.length >= 2) clarityUnlocked = true;
-  const etriUnlocked = evidence.etri.length >= 1;
-  if (etriUnlocked || evidence.transcript.length) clarityUnlocked = true;
-  const etriLatest = evidence.etri
-    .slice()
-    .sort((a, b) => takeTime(b) - takeTime(a) || String(b.takeId).localeCompare(String(a.takeId)))[0] || null;
+  if (evidence.transcript.length) clarityUnlocked = true;
 
   const axes = {
     rate: {
@@ -207,16 +161,13 @@ export function computeAxes(takes = []) {
         tablePreviewAvailable: evidence.clarity.length >= 1,
       },
       badge: evidence.clarity.length >= 1 ? "모음 분석 열림" : null,
-      evidenceCount: new Set([...evidence.clarity,...evidence.etri,...evidence.transcript].map(row=>row.takeId)).size,
+      evidenceCount: new Set([...evidence.clarity,...evidence.transcript].map(row=>row.takeId)).size,
       transcriptCount: evidence.transcript.length,
-      etriCount: evidence.etri.length,
-      etriLatest,
       unlockReasons: [
         ...(evidence.transcript.length ? ['transcript_review'] : []),
-        ...(etriUnlocked ? ["etri"] : []),
         ...(vowelsWith2.length >= 2 ? ["vowels"] : []),
       ],
-      hint: evidence.transcript.length ? '실제 전사와 녹음에서 발음 점검 후보를 확인할 수 있어요. 전사 차이는 인식 오류일 수도 있으며, 음소별 발음 정확도 점수는 제공하지 않아요.' : clarityHint(etriLatest, evidence.clarity.length >= 1),
+      hint: evidence.transcript.length ? '실제 전사와 녹음에서 발음 점검 후보를 확인할 수 있어요. 전사 차이는 인식 오류일 수도 있으며, 음소별 발음 정확도 점수는 제공하지 않아요.' : clarityHint(evidence.clarity.length >= 1),
       score: null,
     },
     strength: {

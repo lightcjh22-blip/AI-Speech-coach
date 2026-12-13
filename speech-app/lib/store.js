@@ -184,7 +184,6 @@ export async function appendTake(userId, take) {
     alignment: take.alignment || null,
     observations: take.observations || {},
     vowelObservations: take.vowelObservations || [],
-    etri: take.etri || null,
     impressionCompare: take.impressionCompare || null,
     feedbackText: take.feedbackText || "",
     habits: take.habits || [],
@@ -514,15 +513,6 @@ function summarizeTake(t) {
           textComparison: t.alignment.textComparison || null,
           misses: t.alignment.misses,
           note: t.alignment.note,
-        }
-      : null,
-    etri: t.etri
-      ? {
-          status: t.etri.status,
-          reasonCode: t.etri.reasonCode || null,
-          reason: t.etri.reason,
-          rawScore: t.etri.rawScore ?? null,
-          scale: t.etri.scale ?? null,
         }
       : null,
     mode: t.mode,

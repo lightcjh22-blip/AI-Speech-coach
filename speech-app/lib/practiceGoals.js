@@ -405,7 +405,7 @@ function instructionFor(goalId, targets) {
     return "문장을 빨리 끝내려고 하지 말고, 듣는 사람이 내용을 따라올 수 있도록 차분하게 말해 보세요.";
   }
   if (goalId === "reading_completeness") {
-    return "굵게 표시된 단어를 빠뜨리지 않고 읽어 보세요.";
+    return "대본의 주요 단어를 빠뜨리지 않고 읽어 보세요.";
   }
   return "첫 문장에서 질문에 대한 내 생각을 먼저 말해 보세요.";
 }

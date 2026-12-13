@@ -13,12 +13,6 @@ import { computeAxes, isMockSttTake } from "../lib/axes.js";
 import { vowelMeasure } from "../lib/acoustics.js";
 import { validateScriptCandidate, BANNED_PHRASES } from "../lib/scripts.js";
 import {
-  DEFAULT_ETRI_API_URL,
-  etriApiUrl,
-  evaluatePronunciation,
-  wavToRawPcm,
-} from "../lib/etri.js";
-import {
   parseLabelRecord,
   searchInterviewCases,
   summarizeCaseForLlm,
@@ -227,36 +221,6 @@ check("banned meta phrases rejected", () => {
   assert.equal(v.ok, false);
 });
 
-check("ETRI defaults to official epretx HTTP when key set", () => {
-  delete process.env.ETRI_API_URL;
-  delete process.env.ETRI_ALLOW_INSECURE;
-  const prevKey = process.env.ETRI_ACCESS_KEY;
-  process.env.ETRI_ACCESS_KEY = "test-key-not-real";
-  assert.ok(String(DEFAULT_ETRI_API_URL).includes("epretx.etri.re.kr"));
-  assert.equal(etriApiUrl(), DEFAULT_ETRI_API_URL);
-  if (prevKey == null) delete process.env.ETRI_ACCESS_KEY;
-  else process.env.ETRI_ACCESS_KEY = prevKey;
-});
-
-check("wavToRawPcm strips RIFF header", () => {
-  const header = Buffer.alloc(44, 0);
-  header.write("RIFF", 0);
-  header.write("WAVE", 8);
-  header.write("fmt ", 12);
-  header.writeUInt32LE(16, 16);
-  header.write("data", 36);
-  header.writeUInt32LE(4, 40);
-  const pcm = Buffer.from([1, 2, 3, 4]);
-  const out = wavToRawPcm(Buffer.concat([header, pcm]));
-  assert.deepEqual(out, pcm);
-});
-
-const freeSkip = await evaluatePronunciation({
-  wavPath: "/tmp/does-not-matter.wav",
-  script: "예시",
-  takeId: "t_free",
-  mode: "free",
-});
 check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
   const prevWorker = process.env.ANALYSIS_WORKER_URL;
   delete process.env.ANALYSIS_WORKER_URL;
@@ -264,7 +228,7 @@ check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
   assert.ok(s.keys);
   assert.equal(typeof s.keys.elevenlabs, "boolean");
   assert.equal(typeof s.keys.openai, "boolean");
-  assert.equal(typeof s.keys.etri, "boolean");
+  assert.equal("etri" in s.keys, false);
   assert.equal(typeof s.keys.session, "boolean");
   assert.equal("etriUrl" in s, false);
   assert.equal(s.analysisWorker, false);
@@ -273,9 +237,6 @@ check("providerStatus exposes trimmed key flags only (no etriUrl)", () => {
   else process.env.ANALYSIS_WORKER_URL = prevWorker;
 });
 
-check("ETRI free mode skips without calling network", () => {
-  assert.equal(freeSkip.status, "skipped");
-});
 
 check("aihub parseLabelRecord extracts Q/A + meta", () => {
   const parsed = parseLabelRecord(

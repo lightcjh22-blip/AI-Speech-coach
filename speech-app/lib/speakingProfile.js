@@ -1,3 +1,4 @@
+import { buildAxisReport } from './axisReport.js';
 import { aggregateImpressions } from './listenerImpression.js';
 /**
  * Recent speaking profile from stored takes.
@@ -6,7 +7,7 @@ import { aggregateImpressions } from './listenerImpression.js';
  */
 
 import { existsSync } from "node:fs";
-import { isMockSttTake, isValidEtriEvidence } from "./axes.js";
+import { isMockSttTake } from "./axes.js";
 import { buildTakeFeedback } from "./takeFeedback.js";
 import { buildPersonalizedPractice } from './personalizedPractice.js';
 import { recentMeasurementDetails } from './measurementDetails.js';
@@ -107,7 +108,6 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
   const selected = selectRecentValidTakes(takes);
   const personalized = buildPersonalizedPractice(selected, practiceMode);
   const count = selected.length;
-  const readEtri = selected.filter((t) => isValidEtriEvidence(t));
   const vowelTakes = selected.filter(hasValidVowel);
   const rateTakes = selected.filter((t) => t.observations?.rate?.status === "valid");
   const strengthTakes = selected.filter((t) => t.observations?.strength?.status === "valid" || (t.observations?.intensityPraat?.status === 'valid' && Number.isFinite(t.observations.intensityPraat.intensity?.mean)));
@@ -127,6 +127,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
     evidenceTakes = repeat.filter(playable);
     scope = "같은 대본에서 반복된 관찰";
   } else {
+    scope = "가장 최근 한 건에서 관찰한 점";
     const latest = selected[0];
     const lines = buildTakeFeedback(latest).observations || [];
     observation = lines[0] || "최근 녹음에서 바로 비교할 차이는 아직 분명하지 않아요.";
@@ -140,6 +141,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
 
   return {
     ...personalized,
+    axisReport: buildAxisReport(selected),
     listenerProfile:aggregateImpressions(takes),
     latestImpressionCoaching:selected[0]?.impressionCoaching || null,
     measurementDetails: recentMeasurementDetails(takes),
@@ -152,7 +154,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
     records: selected.map(t => ({id:t.id,createdAt:t.createdAt,question:t.question || '',hasAudio:playable(t)})),
     radarEvidence: [
       {id:'rate',label:'속도',takeIds:rateTakes.map(t=>t.id)},
-      {id:'clarity',label:'발음 점검',takeIds:selected.filter(t=>transcriptEvidence(t).status==='valid'||isValidEtriEvidence(t)||hasValidVowel(t)).map(t=>t.id)},
+      {id:'clarity',label:'발음 점검',takeIds:selected.filter(t=>transcriptEvidence(t).status==='valid'||hasValidVowel(t)).map(t=>t.id)},
       {id:'strength',label:'성량·강약',takeIds:strengthTakes.map(t=>t.id)},
       {id:'fluency',label:'유창성',takeIds:fluencyTakes.map(t=>t.id)},
       {id:'impression',label:'운율 관찰',takeIds:selected.filter(t=>t.impressionCompare?.status==='valid').map(t=>t.id)},
@@ -163,11 +165,10 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
     listenTakeIds: evidenceTakes.map((t) => t.id),
     items: [
       {
-        id: "pronunciation",
+        id: "pronunciation", latestScore: null,
         label: "발음 점검 · 전사 참고",
-        basis: `전사·시간 근거 ${selected.filter(t=>transcriptEvidence(t).status==='valid').length}건 · 음소 정확도 평가 아님`,
-        count: selected.filter(t=>transcriptEvidence(t).status==='valid'||isValidEtriEvidence(t)).length,
-        latestScore: readEtri[0] ? readEtri.slice().sort((a, b) => takeTime(b) - takeTime(a))[0].etri.rawScore : null,
+        basis: `전사·시간 근거 ${selected.filter(t=>t.practiceMode!=='free' && transcriptEvidence(t).status==='valid').length}건 · 음소 정확도 평가 아님`,
+        count: selected.filter(t=>t.practiceMode!=='free' && transcriptEvidence(t).status==='valid').length,
       },
       {
         id: "vowels",

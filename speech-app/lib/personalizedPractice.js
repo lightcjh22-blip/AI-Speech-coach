@@ -1,7 +1,7 @@
 /** Product rules, not clinical thresholds or ability scores. No API calls. */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { isMockSttTake, isValidEtriEvidence } from './axes.js';
+import { isMockSttTake } from './axes.js';
 import { normalizeCompareText, tokenizeWords } from './align.js';
 import { attachPracticeGoal, goalFitsScript, scriptEojeols } from './practiceGoals.js';
 
@@ -30,7 +30,6 @@ export function targetObservation(take, featureId) {
   if (!validTake(take)) return null;
   const goal = take.practiceGoal;
   const obs = take.observations || {};
-  if (featureId === 'pronunciation') return isValidEtriEvidence(take) ? { pattern: 'available', value: take.etri.rawScore } : null;
   if (featureId === 'rate') return obs.rate?.status === 'valid' && Number.isFinite(obs.rate.syllablesPerSec)
     && obs.rate.syllablesPerSec > 0 ? { pattern: 'available', value: obs.rate.syllablesPerSec } : null;
   if (featureId === 'answer_first') {
@@ -84,7 +83,7 @@ export function evidenceLevel(eligible, observed) {
   return 'single_observation';
 }
 
-const FEATURES = ['pronunciation', 'rate', 'target_strength', 'target_pause', 'target_reading', 'answer_first'];
+const FEATURES = ['rate', 'target_strength', 'target_pause', 'target_reading', 'answer_first'];
 export function collectEvidence(selected) {
   return FEATURES.map(featureId => {
     const rows = selected.map(t => ({ take: t, observation: targetObservation(t, featureId) })).filter(r => r.observation);

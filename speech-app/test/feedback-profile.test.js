@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { computeAxes, isValidEtriEvidence } from "../lib/axes.js";
+import { computeAxes } from "../lib/axes.js";
 import { buildTakeFeedback, containsRawJargon, formatChatClock, formatChatDate, formatRecordingWhen, seoulDayKey } from "../lib/takeFeedback.js";
 import { generateFeedback } from "../lib/coach.js";
 
@@ -64,63 +64,6 @@ function vowelTake(id, vowel, hash) {
     },
   };
 }
-
-check("valid scripted ETRI score unlocks clarity without vowel badge", () => {
-  const axes = computeAxes([readingTake()]);
-  assert.equal(axes.axes.clarity.unlocked, true);
-  assert.equal(axes.axes.clarity.badge, null);
-  assert.equal(axes.axes.clarity.etriLatest.rawScore, 3.4);
-  assert.match(axes.axes.clarity.hint, /최근 대본 읽기 발음평가: 3\.4\/5점/);
-  assert.match(axes.axes.clarity.hint, /이 점수는 해당 대본을 읽은 결과예요/);
-  assert.equal(axes.label, "분석 가능한 항목 1개 / 5개");
-  assert.equal(axes.axes.clarity.score, null);
-});
-
-check("low valid ETRI score still unlocks clarity", () => {
-  const axes = computeAxes([readingTake({ etri: { status: "valid", rawScore: 1 } })]);
-  assert.equal(axes.axes.clarity.unlocked, true);
-  assert.equal(axes.axes.clarity.etriLatest.rawScore, 1);
-});
-
-check("free, failed, mock, and held ETRI do not unlock clarity", () => {
-  const cases = [
-    readingTake({
-      id: "free",
-      practiceMode: "free",
-      etri: { status: "skipped", rawScore: null },
-    }),
-    readingTake({ id: "fail", status: "failed" }),
-    readingTake({
-      id: "mock",
-      transcriptIsMock: true,
-      sttProvider: "mock",
-      sttMode: "fallback",
-    }),
-    readingTake({
-      id: "held",
-      etri: { status: "held", rawScore: null, reason: "timeout" },
-    }),
-    readingTake({
-      id: "badscore",
-      etri: { status: "valid", rawScore: "nope" },
-    }),
-  ];
-  for (const take of cases) {
-    assert.equal(isValidEtriEvidence(take), false, take.id);
-    const axes = computeAxes([take]);
-    assert.equal(axes.axes.clarity.unlocked, false, take.id);
-  }
-  const emptyHint = computeAxes([]).axes.clarity.hint;
-  assert.match(emptyHint, /개별 음소의 정확도 점수는 제공하지 않아요/);
-});
-
-check("same file hash counts one ETRI result", () => {
-  const axes = computeAxes([
-    readingTake({ id: "a", contentHash: "same" }),
-    readingTake({ id: "b", contentHash: "same", createdAt: "2026-12-12T02:00:00.000Z" }),
-  ]);
-  assert.equal(axes.axes.clarity.etriCount, 1);
-});
 
 check("existing vowel unlock path and other axes stay the same", () => {
   const vowelAxes = computeAxes([
@@ -186,7 +129,7 @@ check("practice card copy uses observations and hides raw measures", () => {
   });
   assert.equal(fb.title, "이번 대본 읽기");
   assert.ok(fb.observations.some((line) => line.includes("‘예약’보다 ‘변경’을 더 크게")));
-  assert.equal(fb.pronunciation.text.includes("2/5점"), true);
+  assert.equal(fb.pronunciation.kind,"transcript_reference");
   assert.ok(fb.listens.some((item) => item.label === "잠깐 멈춘 부분 듣기"));
   assert.ok(fb.listens.some((item) => item.kind === "words" && item.spans?.length === 2));
   assert.equal(fb.listens.filter((item) => item.kind === "words").length, 1);
@@ -305,8 +248,7 @@ check("mock and failed pronunciation stay user-facing", () => {
     scriptText: "안녕하세요",
     etri: { status: "held", reason: "ETRI HTTP 500" },
   });
-  assert.match(missed.pronunciation.text, /발음평가 서비스에서 오류/);
-  assert.match(missed.pronunciation.text, /발음이 나쁘다는 뜻은 아니며/);
+  assert.equal(missed.pronunciation.kind,"transcript_reference");
 
   const free = buildTakeFeedback({
     practiceMode: "free",
@@ -397,7 +339,8 @@ function baseTake(id, extra = {}) {
       rate: { status: "valid", spokenSyllables: 10, syllablesPerSec: 4 },
       fluency: { status: "valid", pauseCount: 0, pauseRatio: 0, internalPauses: [] },
     },
-    etri: { status: "valid", rawScore: 3 },
+    words: [{word:"예약을",start:0,end:0.5}],
+    alignment:{matchRate:1},
     ...extra,
   };
 }

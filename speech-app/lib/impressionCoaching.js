@@ -16,7 +16,7 @@ export function validateSemantics(x,text) {
   if(typeof x?.speechIntent!=='string'||typeof x.coreMessage!=='string'||!Array.isArray(x.emphasis)||!Array.isArray(x.pauses)||x.emphasis.length>20||x.pauses.length>30)throw new Error('invalid_semantics');
   for(const e of x.emphasis) if(!Number.isInteger(e.startIndex)||!Number.isInteger(e.endIndex)||e.startIndex<0||e.endIndex<=e.startIndex||e.endIndex>text.length||text.slice(e.startIndex,e.endIndex)!==e.text||!['primary','secondary'].includes(e.priority)||!e.reason||!e.semanticRole||!Array.isArray(e.alternatives))throw new Error('invalid_emphasis');
   for(const p of x.pauses) if(!Number.isInteger(p.boundaryIndex)||p.boundaryIndex<=0||p.boundaryIndex>=text.length||!['semantic_boundary','attention','transition','enumeration','breathing'].includes(p.type)||!['recommended','optional','allowed','discouraged'].includes(p.recommendation)||!p.reason||!Array.isArray(p.alternativeBoundaries)||p.alternativeBoundaries.some(i=>!Number.isInteger(i)||i<=0||i>=text.length)||!p.beforeText||!p.afterText||!text.slice(0,p.boundaryIndex).trimEnd().endsWith(p.beforeText)||!text.slice(p.boundaryIndex).trimStart().startsWith(p.afterText))throw new Error('invalid_pause');
-  return {...x,status:'valid',version:'1.0',indexUnit:'UTF-16'};
+  return {...x,status:'valid',version:'2.0',indexUnit:'UTF-16'};
 }
 const pending=new Map();
 const textSchema={type:'string'},indexSchema={type:'integer'};
@@ -60,17 +60,17 @@ export function groundSemanticOffsets(value,text) {
 }
 export async function analyzeSemantics(script,situation,{call=gptJson}={}) {
   if(!script || process.env.GEMINI_AUDIO_ENABLED!=='true')return null;
-  const key=createHash('sha256').update(JSON.stringify([script,situation,'1.0'])).digest('hex');
+  const key=createHash('sha256').update(JSON.stringify([script,situation,'2.0'])).digest('hex');
   if(pending.has(key))return pending.get(key);
   const work=(async()=>{
     const file=path.join(resolveDataDir(),'semantics',`${key}.json`);
     try{return validateSemantics(JSON.parse(await fs.readFile(file,'utf8')),script);}catch{}
     try {
       const {pauseCandidates,schema}=semanticRequest(script);
-      const raw=await call(SEMANTIC_PROMPT+'\n강조 위치는 원문 UTF-16 인덱스이며 text는 원문 그대로 인용하세요. 휴지는 서버 제공 pauseCandidates 중 실제 의미에 맞는 boundaryId를 선택하세요. 출력 스키마에서는 boundaryIndex/beforeText/afterText 대신 boundaryId, alternativeBoundaries 대신 alternativeBoundaryIds를 반환합니다. 서버가 원문 위치로 복원합니다. 후보가 없거나 불필요한 쉼은 빈 배열을 반환하세요. 핵심 강조 1~4개와 휴지 0~3개로 간결히 분석하세요.',{script,situation,pauseCandidates},schema);
+      const raw=await call(SEMANTIC_PROMPT+'\n강조 위치는 원문 UTF-16 인덱스이며 text는 원문 그대로 인용하세요. 휴지는 서버 제공 pauseCandidates 중 실제 의미에 맞는 boundaryId를 선택하세요. 출력 스키마에서는 boundaryIndex/beforeText/afterText 대신 boundaryId, alternativeBoundaries 대신 alternativeBoundaryIds를 반환합니다. 서버가 원문 위치로 복원합니다. 후보가 없거나 불필요한 쉼은 빈 배열을 반환하세요. 청자가 기억할 핵심을 먼저 결정하세요. primary는 짧은 문장에 한 곳, 긴 문장에 최대 두 곳만 고르고 병렬·대조 쌍은 함께 고려하세요. 대본 전체에서 primary는 최대 네 곳, 공백 제외 글자 수의 약 15~25% 안에서 선택하세요. 중요한 대상·행동·목적 외에 태도와 실행 방식도 고려하세요. 예를 들어 사과의 태도가 핵심이면 “진심으로 사과드리겠습니다”에서 “진심으로”만, 전략이 핵심이면 “맞춤형 마케팅 캠페인을”에서 “맞춤형 마케팅”만 선택하세요. 예문을 복사하지 마세요. 완결된 의미의 최소 단위로 한두 어절을 고르고 일반적인 조사·어미·연결어, 배경 설명, 긴 절은 제외하세요. 보조 정보는 secondary로 분리하세요. 강조와 휴지는 독립적이며 모두 불필요하면 빈 배열을 허용하세요. 휴지는 0~3개로 제한하세요.',{script,situation,pauseCandidates},schema);
       const value=validateSemantics(groundSemanticOffsets(resolveSemanticBoundaries(raw,pauseCandidates),script),script);
       await fs.mkdir(path.dirname(file),{recursive:true});const tmp=file+'.'+randomUUID()+'.tmp';await fs.writeFile(tmp,JSON.stringify(value));await fs.rename(tmp,file);return value;
-    }catch(error){return {status:'held',version:'1.0',reasonCode:error.name==='TimeoutError'?'timeout':['invalid_semantics','invalid_emphasis','invalid_pause','llm_unavailable'].includes(error.message)?error.message:error instanceof SyntaxError?'invalid_json':'processing_error',httpStatus:Number.isInteger(error.status)?error.status:null,emphasis:[],pauses:[]};}
+    }catch(error){return {status:'held',version:'2.0',reasonCode:error.name==='TimeoutError'?'timeout':['invalid_semantics','invalid_emphasis','invalid_pause','llm_unavailable'].includes(error.message)?error.message:error instanceof SyntaxError?'invalid_json':'processing_error',httpStatus:Number.isInteger(error.status)?error.status:null,emphasis:[],pauses:[]};}
   })().finally(()=>pending.delete(key));pending.set(key,work);return work;
 }
 export function coachingCandidates(mode) {return EXERCISES.filter(x=>x.modes.includes(mode)).map(({id,title,instruction,goalId})=>({id,title,instruction,goalId}));}

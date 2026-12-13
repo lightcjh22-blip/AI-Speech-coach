@@ -5,7 +5,7 @@ import { aggregateImpressions, eligibleNarration } from './lib/listenerImpressio
 import { analyzeSemantics, summarizeImpressions, impressionComparison } from './lib/impressionCoaching.js';
 /**
  * Speech coaching pipeline API + static UI.
- * Env (never hardcode): ELEVENLABS_API_KEY, OPENAI_API_KEY, ETRI_ACCESS_KEY, ETRI_API_URL
+ * Env (never hardcode): ELEVENLABS_API_KEY, OPENAI_API_KEY
  * Missing keys → mock/fallback; app still runs.
  */
 
@@ -42,8 +42,6 @@ import { measureRecording } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { alignScript } from "./lib/align.js";
 import { actualProsodyEvidence } from './lib/prosodyEvidence.js';
-import { evaluatePronunciation, probePronunciationAccess, etriEnabled, suspendedEtri } from "./lib/etri.js";
-import { pronunciationFailureCode } from './lib/pronunciationStatus.js';
 import { buildTakeFeedback } from "./lib/takeFeedback.js";
 import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
 import { applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
@@ -375,7 +373,7 @@ app.get("/api/health", async (_req, res) => {
 /**
  * Acoustics-only measure endpoint (Parselmouth/Praat/local_dsp).
  * Stays available: session cookie OR matching ANALYSIS_WORKER_SECRET.
- * Rate-limited. Does not touch STT / ETRI / GPT. Never disabled when secret unset.
+ * Rate-limited. Does not touch STT / GPT. Never disabled when secret unset.
  */
 app.post(
   "/api/acoustics/measure",
@@ -734,13 +732,6 @@ app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async
   }
 });
 
-app.post('/api/diagnostics/etri', requireSession(), analyzeLimiter, async (req,res) => {
-  const result = await probePronunciationAccess();
-  const message = result.code === 'disabled' ? 'ETRI는 현재 사용하지 않습니다. 전사·음향 측정·GPT 코칭으로 분석합니다.' : result.code === 'not_rejected' ? 'ETRI 연결 점검 요청이 인증 단계에서 거절되지는 않았어요. 빈 음성으로 연결만 확인했으며 실제 발음평가 성공 여부는 녹음 분석으로 확인해야 해요.'
-    : analysisFailure(`etri_${result.code}`).message;
-  console.info('[etri-access-check]', JSON.stringify(result));
-  res.json({...result,message});
-});
 
 app.get("/api/history/:userId", requireSession({ matchParam: "userId" }), async (req, res) => {
   try {
@@ -822,7 +813,7 @@ app.get("/api/tts/:filename", requireSession(), (req, res) => {
 });
 
 /**
- * Analyze take: save → mono WAV → STT ∥ acoustics → align → ETRI(scripted) → coach → next script.
+ * Analyze take: save → mono WAV → STT ∥ acoustics → align → coach → next script.
  */
 app.post(
   "/api/analyze",
@@ -1041,26 +1032,6 @@ app.post(
       transcript: stt.text, words: stt.words, sttMode: stt.mode, sttProvider: stt.provider,
       durationSec: acoustics.durationSec, sampleRate: acoustics.sampleRate, clippingRatio: acoustics.clippingRatio });
 
-    // ETRI — scripted only. A failure blocks every axis and coaching, but retains diagnostics.
-    activeStage = "etri";
-    const tEtri = Date.now();
-    let etri = !etriEnabled() ? suspendedEtri() : {
-      status: "skipped",
-      reason: "WAV 또는 낭독 조건 미충족",
-    };
-    if (etriEnabled() && stages.wav.path && practiceMode !== "free") {
-      etri = await evaluatePronunciation({
-        wavPath: stages.wav.path,
-        script: stt.text,
-        takeId,
-        mode: practiceMode,
-      });
-    }
-    stages.etri = { ok: etri.status === "valid", ms: Date.now() - tEtri, status: etri.status, reasonCode:etri.reasonCode };
-    console.info('[pronunciation]', JSON.stringify({ status: etri.status, code: pronunciationFailureCode(etri), ms: stages.etri.ms }));
-
-    failureRecord.etri = etri;
-    requireAnalysisStage('etri', etri, practiceMode);
     activeStage = 'coach';
     const impressionCompare = actualProsodyEvidence({observations:acoustics.observations, words:stt.words, transcript:stt.text});
 
@@ -1182,7 +1153,6 @@ app.post(
       segments: stt.segments,
       alignment,
       observations: acoustics.observations,
-      etri,
       impressionCompare,
       targetImpression: goal, listenerImpression, listenerRequired:failureRecord.listenerRequired, semanticAnalysis,
       impressionCoaching:coach.impressionCoaching,
@@ -1223,15 +1193,6 @@ app.post(
       segments: stt.segments,
       alignment,
       observations: acoustics.observations,
-      etri: {
-        status: etri.status,
-        reason: etri.reason,
-        rawScore: etri.rawScore ?? null,
-        scale: etri.scale ?? null,
-        resultCode: etri.resultCode ?? null,
-        // Sentence-level vendor fields only — no invented phoneme map
-        returnObject: etri.returnObject ?? null,
-      },
       impressionCompare,
       listenerImpression, targetImpression:goal, impressionCoaching:coach.impressionCoaching,
       feedbackText: coach.feedbackText,
@@ -1263,7 +1224,6 @@ app.post(
         {
           ...saved.take,
           observations: acoustics.observations,
-          etri,
           alignment,
           transcript: stt.text,
           scriptText,
@@ -1312,7 +1272,7 @@ app.post(
 });
 
 /**
- * Re-analyze acoustics only for an existing take: reuse transcript/words/ETRI/GPT.
+ * Re-analyze acoustics only for an existing take: reuse transcript/words/GPT.
  * WAV→Parselmouth/local_dsp only. Does not append a new take (no double count).
  */
 app.post(
@@ -1405,25 +1365,11 @@ app.post(
       });
       stages.align = { ok: true, ms: 0, reusedTranscript: true };
 
-      // Acoustics-only: never re-call ETRI / STT / GPT
-      const etri = take.etri || {
-        status: "skipped",
-        reason: "재분석은 음향만 — 기존 ETRI 없음",
-        takeId,
-      };
-      stages.etri = {
-        ok: etri.status === "valid",
-        ms: 0,
-        status: etri.status,
-        reused: true,
-        skippedRecall: true,
-      };
 
       const saved = await updateTakeInPlace(userId, takeId, {
         wavPath,
         durationSec: acoustics.durationSec ?? take.durationSec ?? null,
         observations: acoustics.observations,
-        etri,
         alignment,
         stages: {
           ...(take.stages || {}),
@@ -1443,15 +1389,6 @@ app.post(
         reusedTranscript: true,
         reanalyzedAt: saved.take.reanalyzedAt,
         observations: acoustics.observations,
-        etri: {
-          status: etri.status,
-          reason: etri.reason,
-          rawScore: etri.rawScore ?? null,
-          scale: etri.scale ?? null,
-          resultCode: etri.resultCode ?? null,
-          returnObject: etri.returnObject ?? null,
-          reused: Boolean(stages.etri?.reused),
-        },
         alignment,
         practiceMode,
         scriptText,
@@ -1568,7 +1505,7 @@ function startServer() {
     const status = providerStatus();
     console.log(`speech-coach listening on http://127.0.0.1:${PORT}`);
     console.log(
-      `providers: stt=${status.stt} llm=${status.llm} tts=${status.tts} etri=${status.etri} mode=${status.mode}`
+      `providers: stt=${status.stt} llm=${status.llm} tts=${status.tts} mode=${status.mode}`
     );
   });
 }

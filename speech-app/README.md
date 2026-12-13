@@ -27,9 +27,6 @@ Grok Build 게시는 **Next.js** (`vercel.json` framework=nextjs)로 빌드됩�
 | --- | --- | --- |
 | `ELEVENLABS_API_KEY` | 아니오 | Scribe STT + TTS. 없으면 mock 전사 / TTS 보류 |
 | `OPENAI_API_KEY` | 아니오 | 대본 생성 + 코칭. 없으면 폴백 대본·측정 기반 코칭 |
-| `ETRI_ACCESS_KEY` | 아니오 | 낭독(scripted) 발음평가만. 없으면 held. 자유답변은 호출 안 함 |
-| `ETRI_API_URL` | 아니오 | 기본 공식 `http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor`. 키 있을 때 미설정이면 이 주소 사용 |
-| `ETRI_ALLOW_INSECURE` | 아니오 | `1`이면 비공식 cleartext HTTP URL도 허용 (공식 epretx는 플래그 없이 허용) |
 | `PORT` | 아니오 | 기본 `8787` |
 | `SPEECH_DATA_DIR` | 아니오 | 런타임 데이터 디렉터리 (로컬 기본 `speech-app/data`, 게시 호스트는 `/tmp/…`) |
 | `AIHUB_INTERVIEW_DIR` | 아니오 | AI Hub 71592 라벨 색인 디렉터리 (기본 `$SPEECH_DATA_DIR/aihub-interview`). 원본 말뭉치·색인은 gitignored |
@@ -45,20 +42,10 @@ Grok Build 게시는 **Next.js** (`vercel.json` framework=nextjs)로 빌드됩�
 | `ANALYSIS_WORKER_URL` | 아니오 | 원격 음향 워커 베이스 URL. **미설정 시 원격 업로드 없음**(로컬/deferred만) |
 | `ANALYSIS_WORKER_SECRET` | 아니오 | 선택 공유 비밀. 설정 시 워커/`x-analysis-secret` 일치 필요. **미설정이어도 측정 API는 세션으로 계속 사용 가능**(닫지 않음) |
 
-Published app: Cursor secrets로 `SESSION_SECRET` · `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ETRI_ACCESS_KEY`+`ETRI_API_URL`(HTTPS) · (선택) `ANALYSIS_WORKER_URL`/`ANALYSIS_WORKER_SECRET` · (선택) `SPEECH_ACCESS_CODE` 바인딩. API 키 없이도 mock으로 동작하지만 `SESSION_SECRET`은 필수입니다.
+Published app: Cursor secrets로 `SESSION_SECRET` · `ELEVENLABS_API_KEY` · `OPENAI_API_KEY` · (선택) `ANALYSIS_WORKER_URL`/`ANALYSIS_WORKER_SECRET` · (선택) `SPEECH_ACCESS_CODE` 바인딩. API 키 없이도 mock으로 동작하지만 `SESSION_SECRET`은 필수입니다.
 
-보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 서명 쿠키가 `userId` 소유권. TTS/클립 파일명에 소유자 인코딩 + GET 검증(IDOR 차단). 세션·스크립트·분석·TTS에 분당+일일 한도. `/api/health`는 ok/런타임만. 원격 음향 워커는 명시 URL일 때만. ETRI는 HTTPS(또는 명시 insecure). Next 어댑터는 `x-forwarded-for`로 `req.ip` 설정. 인메모리 한도는 프로세스별 — 멀티 인스턴스는 엣지 한도 또는 `SPEECH_ACCESS_CODE` 권장.
+보안(MVP): UI 자산만 허용 목록으로 서빙(`/data`·소스 비공개). `speech_sid` httpOnly 서명 쿠키가 `userId` 소유권. TTS/클립 파일명에 소유자 인코딩 + GET 검증(IDOR 차단). 세션·스크립트·분석·TTS에 분당+일일 한도. `/api/health`는 ok/런타임만. 원격 음향 워커는 명시 URL일 때만. Next 어댑터는 `x-forwarded-for`로 `req.ip` 설정. 인메모리 한도는 프로세스별 — 멀티 인스턴스는 엣지 한도 또는 `SPEECH_ACCESS_CODE` 권장.
 
-### ETRI env 설정
-
-```bash
-# speech-app/.env (gitignored) 또는 프로세스 환경
-export ETRI_ACCESS_KEY="발급받은_액세스_키"   # epretx MyPage
-# Optional — defaults to official epretx HTTP PronunciationKor path
-# export ETRI_API_URL="http://epretx.etri.re.kr:8000/api/WiseASR_PronunciationKor"
-```
-
-Cursor 게시 앱: Secrets에 `ETRI_ACCESS_KEY` 추가 후 앱에 bind. 값은 채팅에 붙이지 마세요.
 
 로컬 **ffmpeg** 필요(mono WAV·클립). 모음 F1·F2는 Praat 설치 시에만 시도하고, 없으면 UI에 보류 사유를 표시합니다.
 
@@ -97,7 +84,6 @@ speech-app/
     aihubInterview.js # 71592 라벨 색인 검색(비식별 요약)
     scripts/index-aihub.mjs  # zip→jsonl 색인 (WAV 미해제)
     coach.js        # GPT 코칭
-    etri.js         # WiseASR stub/hold
     store.js        # take-isolated JSON
     clips.js        # ffmpeg trim
   test/pipeline.test.js

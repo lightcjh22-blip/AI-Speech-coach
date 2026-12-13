@@ -28,6 +28,7 @@
   profileScreen.setAttribute('aria-labelledby','speaking-profile-title');
   profileScreen.innerHTML = `<header class="profile-page-header"><button type="button" id="btn-profile-back" class="btn" aria-label="코치 대화로 돌아가기">← 대화로</button><span>말결 · 내 말하기</span><button type="button" id="btn-profile-restart" class="btn" aria-label="초기화: 오프닝부터 다시 시작" title="녹음과 분석 기록을 삭제하고 처음부터 다시 시작합니다">↻ 초기화</button></header>
     <div class="profile-page-scroll"><div class="profile-page-intro"><p class="profile-eyebrow">나의 말하기 기록</p><h1 id="speaking-profile-title" tabindex="-1">내 말하기 프로필</h1><p id="profile-window-note"></p></div>
+    <div id="axis-report"></div>
     <section class="profile-chart-card" aria-labelledby="profile-chart-title"><h2 id="profile-chart-title">다섯 항목의 관찰 근거</h2><p class="profile-chart-note">최근 녹음 중 분석 근거가 있는 건수를 보여줘요. 실력 점수나 순위가 아니에요.</p><div id="profile-radar-slot"></div><p id="profile-axis-detail" class="profile-axis-detail" aria-live="polite">항목을 누르면 관찰 기준과 근거를 볼 수 있어요.</p></section>
     <div id="profile-content"></div></div>
     <footer class="profile-audio-bar"><span id="profile-audio-status" role="status">근거 녹음을 선택하면 여기서 들을 수 있어요.</span><button type="button" class="btn" data-action="stop-audio">재생 중지</button></footer>`;
@@ -91,12 +92,10 @@
     const keys = providers.keys || {
       elevenlabs: providers.hasElevenLabs,
       openai: providers.hasApiKey,
-      etri: providers.hasEtri,
     };
     modeBadge.title = [
       keys.elevenlabs ? "ElevenLabs 키 있음" : "ElevenLabs 없음",
       keys.openai ? "OpenAI 키 있음" : "OpenAI 없음 → 코칭 폴백",
-      keys.etri ? "ETRI 키 있음" : "ETRI 보류",
       providers.formants === "deferred_without_praat"
         ? "Praat 미연결"
         : `formants=${providers.formants || "?"}`,
@@ -271,15 +270,15 @@
   function highlightScriptHtml(text, goal) {
     const source = String(text || "");
     const marks = (goal?.targets || [])
-      .filter((item) => item && item.surfaceText && (item.role === "primary" || item.role === "comparison" || String(item.role || "").startsWith("boundary")))
-      .map((item) => item.surfaceText);
+      .filter((item) => item && item.surfaceText && (item.role === "primary"))
+      .slice(0, 1).map((item) => item.surfaceText);
     if (!marks.length) return escapeHtml(source);
     const tokens = source.split(/(\s+)/);
     const seen = {};
     return tokens
       .map((token) => {
         const bare = token.replace(/[.,!?…]+$/g, "");
-        const punct = token.slice(bare.length);
+
         const hit = marks.find((surface) => bare === surface);
         if (!hit) return escapeHtml(token);
         seen[hit] = (seen[hit] || 0) + 1;
@@ -287,10 +286,13 @@
           (item) =>
             item.surfaceText === hit &&
             Number(item.occurrence || 1) === seen[hit] &&
-            item.role !== "comparison"
+            item.role === "primary"
         );
         if (!target) return escapeHtml(token);
-        return `<strong class="goal-word">${escapeHtml(bare)}</strong>${escapeHtml(punct)}`;
+        const focus = target.displayText && bare.startsWith(target.displayText) ? target.displayText : bare;
+        const letters = s=>s.replace(/[^\p{L}\p{N}]/gu, "").length;
+        if (letters(focus) > Math.floor(letters(source) * .30)) return escapeHtml(token);
+        return `<strong class="goal-word">${escapeHtml(focus)}</strong>${escapeHtml(token.slice(focus.length))}`;
       })
       .join("");
   }
@@ -670,16 +672,65 @@
 
   function semanticScriptHtml(text,analysis,goal) {
     if(analysis?.status!=='valid') return scriptWithBreaksHtml(text,goal);
-    const emphasis=(analysis.emphasis||[]).filter(e=>text.slice(e.startIndex,e.endIndex)===e.text).sort((a,b)=>a.startIndex-b.startIndex);
+    // Old stored analyses can contain whole clauses and overlapping spans.
+    const size = s => s.replace(/[^\p{L}\p{N}]/gu, "").length;
+    const budget = Math.floor(size(text) * .30);
+    const emphasis = [];
+    let used = 0;
+    const primary = goal?.id==="keyword_emphasis" ? goal.targets?.find(t=>t.role==="primary")?.surfaceText || "" : "";
+    const matchesGoal = e => primary && (primary.includes(e.text) || e.text.includes(primary)) ? 1 : 0;
+    const choices = (analysis.emphasis || []).filter(e=>
+      e.priority==="primary" && Number.isInteger(e.startIndex) && Number.isInteger(e.endIndex) &&
+      e.startIndex>=0 && e.startIndex<e.endIndex && e.endIndex<=text.length &&
+      text.slice(e.startIndex,e.endIndex)===e.text && size(e.text)>0 &&
+      e.text.trim().split(/\s+/).length<=2 && !/[.!?。！？,]/.test(e.text)
+    ).sort((a,b)=>matchesGoal(b)-matchesGoal(a));
+    for(const e of choices) {
+      if (emphasis.length>=4 || used+size(e.text)>budget) continue;
+      if (emphasis.some(x=>e.startIndex<=x.endIndex && x.startIndex<=e.endIndex)) continue;
+      const sentence = text.slice(0,e.startIndex).split(/[.!?。！？]/).length;
+      if(emphasis.filter(x=>x.sentence===sentence).length>=2) continue;
+      emphasis.push({...e,sentence});
+      used+=size(e.text);
+    }
+    if (!emphasis.length && goal?.id==="keyword_emphasis" && !analysis.pauses?.length) return highlightScriptHtml(text,goal);
     const pauses=(analysis.pauses||[]).filter(p=>['recommended','optional'].includes(p.recommendation));
     let html='',i=0;
     while(i<text.length) {
       const pause=pauses.find(p=>p.boundaryIndex===i);if(pause)html+=`<span class="semantic-pause" title="${escapeHtml(pause.reason)}"> V </span>`;
       const e=emphasis.find(e=>e.startIndex===i);
-      if(e) {html+=`<strong title="${escapeHtml(e.reason)}">${escapeHtml(e.text)}</strong>`;i=e.endIndex;}
+      if(e) {html+=`<strong class="script-focus" title="${escapeHtml(e.reason)}">${escapeHtml(e.text)}</strong>`;i=e.endIndex;}
       else {html+=escapeHtml(text[i]);i++;}
     }
     return html;
+  }
+
+  function axisReportHtml(report, name) {
+    if (!report?.recordingCount || !report.axisReport?.length) return "";
+    const heading = name ? name+"님의 다섯 가지 말하기 특징" : "다섯 가지 말하기 특징";
+    return `<section class="feedback-card axis-report">
+      <h2 class="feedback-card__title">${escapeHtml(heading)}</h2>
+      <p class="msg__note">${report.recordingCount===10
+        ? "최근 10건의 평균과 변화예요. 앞 5건과 뒤 5건을 비교했어요."
+        : "현재 "+report.recordingCount+"건의 요약이에요. 10건이 모이면 앞뒤 변화도 알려드릴게요."}
+      항목마다 확인할 수 있는 녹음만 반영했어요.</p>
+      ${report.axisReport.map(card=>`<article>
+        <h3>${escapeHtml(card.label)}</h3>
+        ${card.listening ? `<p>${escapeHtml(card.listening)}</p>` : ""}
+        <p>${escapeHtml(card.comment)}</p>
+        ${card.trend ? `<p class="axis-change">${escapeHtml(card.trend)}</p>` : ""}
+        <p class="msg__note">${escapeHtml(card.basis)}</p>
+      </article>`).join("")}
+      <p class="msg__note">대본 일치율은 전사와 원문의 대조 결과예요. 발음 정확도나 실력 점수가 아니에요. 대본과 녹음 환경에 따라 수치가 달라질 수 있어요.</p>
+    </section>`;
+  }
+
+  function refreshProfile() {
+    const count = speakingProfile?.recordingCount || 0;
+    const latest = speakingProfile?.updatedAt;
+    document.getElementById('profile-window-note').textContent = `${speakingProfile?.basisLabel || '첫 연습 안내'} · ${count}/10건${latest ? ` · 최근 녹음 ${new Date(latest).toLocaleDateString('ko-KR')}` : ''}`;
+    document.getElementById('axis-report').innerHTML = axisReportHtml(speakingProfile, profile?.displayName);
+    profileContent.innerHTML = renderSpeakingProfile(speakingProfile);
   }
 
   function renderSpeakingProfile(profile) {
@@ -708,19 +759,13 @@
           )}">근거 녹음 듣기</button>`
       )
       .join("");
-    const items = (profile.items || [])
-      .map((item) => {
-        const score =
-          item.id === "pronunciation" && item.latestScore != null && item.count > 0
-            ? ` · 최근 ${escapeHtml(String(item.latestScore))}/5점`
-            : "";
-        return `<li><strong>${escapeHtml(item.label)}</strong> ${escapeHtml(item.basis || "")}${score}</li>`;
-      })
-      .join("");
+    const items = (profile.items || []).map(item =>
+      `<li><strong>${escapeHtml(item.label)}</strong> ${escapeHtml(item.basis || "")}</li>`
+    ).join("");
     return `
       ${listenerProfileHtml(profile)}
       <section class="feedback-card speaking-profile">
-        <h2 class="feedback-card__title">최근 녹음 진단</h2>
+        <h2 class="feedback-card__title">추천 연습과 녹음 기록</h2>
         ${profile.analysisBlocker ? `<p class="profile-analysis-blocker" role="status">${escapeHtml(profile.analysisBlocker)} 해당 녹음은 다섯 항목 모두에 반영하지 않았어요.</p>` : ''}
         <p class="msg__note">${escapeHtml(profile.scopeNote || "")}</p>
         <p class="feedback-card__kicker">${escapeHtml(profile.basisLabel || "")}</p>
@@ -742,7 +787,7 @@
       </section>
       <section class="profile-measurements" aria-labelledby="measurement-title">
         <h2 id="measurement-title">음성 측정 상세</h2>
-        <p><strong>음성 분석: ElevenLabs 전사 · Praat 음향 측정 · GPT 통합 코칭</strong></p><p>목소리 인상 기능을 켠 경우 Gemini가 녹음을 직접 듣고 분석해요. 청취 인상과 음향 측정값은 서로 구분해요.</p><p>ETRI는 사용하지 않아요. 발음 항목은 전사와 녹음의 대조를 돕는 참고 분석이며, 개별 음소의 정확도 점수를 제공하지 않아요.</p>
+        <p><strong>음성 분석: ElevenLabs 전사 · Praat 음향 측정 · GPT 통합 코칭</strong></p><p>목소리 인상 기능을 켠 경우 Gemini가 녹음을 직접 듣고 분석해요. 청취 인상과 음향 측정값은 서로 구분해요.</p><p>발음 항목은 전사와 녹음의 대조를 돕는 참고 분석이며, 개별 음소의 정확도 점수를 제공하지 않아요.</p>
         <p>최근 녹음 최대 10건의 측정값과 처리 상태예요. 중단된 녹음은 모든 축·진단·코칭에서 제외하며, 아래 수치는 점검용으로만 보존해요.</p>
         <p>음높이·강도·쉼은 각각의 관찰값이며 좋은 말하기의 점수가 아니에요. 휴대폰의 녹음 거리와 자동 음량 조절이 강도에 영향을 줍니다. 보정하지 않은 dB는 실제 음압 수준으로 해석하지 않아요.</p>
         ${(profile.measurementDetails || []).map(row => `<article><h3>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</h3>
@@ -797,10 +842,7 @@
     profileReturnFocus = document.activeElement;
     document.getElementById('profile-axis-detail').textContent = '항목을 누르면 관찰 기준과 근거를 볼 수 있어요. 열린 항목은 누적 기록 기준이며, 차트는 최근 최대 10건의 근거 수예요.';
     document.getElementById("speaking-profile-title").textContent = profile?.displayName ? `${profile.displayName} 님의 말하기 프로필` : "내 말하기 프로필";
-    profileContent.innerHTML = renderSpeakingProfile(speakingProfile);
-    const count = speakingProfile?.recordingCount || 0;
-    const latest = speakingProfile?.updatedAt;
-    document.getElementById('profile-window-note').textContent = `${speakingProfile?.basisLabel || '첫 연습 안내'} · ${count}/10건${latest ? ` · 최근 녹음 ${new Date(latest).toLocaleDateString('ko-KR')}` : ''}`;
+    refreshProfile();
     axesSummary.classList.remove('has-new-axes');
     const axes = window.__speechAxes;
     if (axes) {
@@ -1426,7 +1468,7 @@
       if(!window.confirm('이 녹음과 연결된 분석을 삭제할까요? 삭제한 녹음은 복구할 수 없습니다.'))return;
       fetch(`/api/takes/${encodeURIComponent(userId)}/${encodeURIComponent(btn.dataset.take)}`,{...fetchOpts,method:'DELETE'}).then(async r=>{
         if(!r.ok)throw new Error('delete');
-        stopTakePlayback();await loadHistoryIntoChat();profileContent.innerHTML=renderSpeakingProfile(speakingProfile);
+        stopTakePlayback();await loadHistoryIntoChat();refreshProfile();
       }).catch(()=>setStatus('삭제를 완료하지 못했어요. 잠시 후 다시 확인해 주세요.'));return;
     }
     if (action === "next-script") fetchNextScript();
@@ -1441,17 +1483,6 @@
     if (action === "tts") playTts(btn.getAttribute("data-text") || "");
     if (action === "play-full") {
       playTakeSpans(btn.getAttribute("data-take"), [], { full: true });
-    }
-    if (action === "check-etri") {
-      const output = document.getElementById('etri-check-result');
-      if (!output || output.dataset.busy === 'true') return;
-      output.dataset.busy = 'true'; output.textContent = 'ETRI 연결을 확인하고 있어요…';
-      try {
-        const response = await fetch('/api/diagnostics/etri', {...fetchOpts,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-        const data = await response.json();
-        output.textContent = data.message || '연결 점검 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
-      } catch { output.textContent = '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'; }
-      finally { output.dataset.busy = 'false'; }
     }
     if (action === "open-profile") showSpeakingProfile();
     if (action === "reanalyze") {

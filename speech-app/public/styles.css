@@ -1163,3 +1163,10 @@ body.profile-open .atmosphere::after { display: none; }
 .semantic-pause { color:var(--accent,#dcc962); }
 @media(max-width:420px) { .profile-page-header {padding:.5rem;gap:.3rem;flex-wrap:wrap} .profile-page-header > span {display:none} }
 @media(prefers-reduced-motion:reduce) { .impression-cloud * {animation:none;transition:none} }
+
+.msg__script, .pinned-script p { font-weight: 400; line-height: 1.75; }
+.msg__script strong, .pinned-script p strong { font-weight: 700; color: var(--accent); }
+.axis-report article { padding: .85rem 0; border-top: 1px solid var(--line); }
+.axis-report article h3 { font-size: 1rem; margin: 0; color: var(--accent); }
+.axis-report article p { margin: .35rem 0; overflow-wrap: anywhere; line-height: 1.6; }
+.axis-report .axis-change { font-size: .92rem; }

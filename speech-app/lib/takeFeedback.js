@@ -3,11 +3,10 @@
  * Measurements stay stored; the default card only shows claims the take supports.
  */
 
-import { etriScoreNumber, isMockSttTake, isScriptedReadingTake, isValidEtriEvidence } from "./axes.js";
+import { isMockSttTake, isScriptedReadingTake } from "./axes.js";
 import { findWordSpan, normalizeCompareText } from "./align.js";
 import { calledParticle, displayKeyword, hasFinalConsonant, subjectParticle } from "./practiceGoals.js";
 import { comparePractice, targetObservation } from './personalizedPractice.js';
-import { pronunciationUnavailableText } from './pronunciationStatus.js';
 import { transcriptEvidence } from './transcriptEvidence.js';
 
 /** Conservative loudness gap before naming which word was louder. */
@@ -350,7 +349,7 @@ export function buildTakeFeedback(take = {}, opts = {}) {
         .filter(Boolean);
       if (missing.length) {
         observations.push(
-          `굵게 표시된 ‘${missing.join("’, ‘")}’${subjectParticle(missing[missing.length - 1])} 이번 전사에서 바로 확인되지 않았어요. 실제로 빠졌는지는 녹음을 다시 들어 확인해 보세요.`
+          `대본의 주요 ‘${missing.join("’, ‘")}’${subjectParticle(missing[missing.length - 1])} 이번 전사에서 바로 확인되지 않았어요. 실제로 빠졌는지는 녹음을 다시 들어 확인해 보세요.`
         );
       }
     }
@@ -398,24 +397,9 @@ export function buildTakeFeedback(take = {}, opts = {}) {
   let pronunciation = null;
   if (mock) {
     pronunciation = null;
-  } else if (take.etri?.reasonCode === 'disabled_by_configuration') {
+  } else if (reading) {
     const evidence = transcriptEvidence(take);
     pronunciation = {kind:'transcript_reference',text:evidence.status === 'valid' ? '발음 점검은 전사·녹음 참고 분석이에요. 다르게 인식된 부분을 다시 들어 확인하며, 자음·모음별 정확도 점수는 매기지 않아요.' : '개별 발음의 정확도는 평가하지 않았어요. 전사와 녹음을 함께 확인해 주세요.'};
-  } else if (reading && isValidEtriEvidence(take)) {
-    pronunciation = {
-      kind: "score",
-      text: `발음평가 ${etriScoreNumber(take.etri.rawScore)}/5점 · 이 대본을 읽은 결과`,
-    };
-  } else if (reading && take.etri && take.etri.status !== "skipped") {
-    pronunciation = {
-      kind: "missing",
-      text: pronunciationUnavailableText(take.etri),
-    };
-  } else if (reading && (!take.etri || take.etri.status === "held")) {
-    pronunciation = {
-      kind: "missing",
-      text: pronunciationUnavailableText(take.etri),
-    };
   }
 
   let whyItMatters = "";
@@ -448,8 +432,8 @@ export function buildTakeFeedback(take = {}, opts = {}) {
     listenFor = canHear ? "다시 들을 때 듣는 사람이 내용을 따라올 수 있는 속도인지 확인해 보세요." : "";
   } else if (goal?.id === "reading_completeness") {
     whyItMatters = goal.purpose || "답변의 핵심 내용이 빠지지 않도록 연습하는 단계예요.";
-    nextAction = "같은 문장을 다시 읽으면서 굵게 표시된 단어를 빠뜨리지 말고 읽어 보세요.";
-    listenFor = canHear ? "다시 들을 때 굵게 표시된 단어가 모두 들리는지 확인해 보세요." : "";
+    nextAction = "같은 문장을 다시 읽으면서 대본의 주요 단어를 빠뜨리지 말고 읽어 보세요.";
+    listenFor = canHear ? "다시 들을 때 대본의 주요 단어가 모두 들리는지 확인해 보세요." : "";
   } else if (goal?.id === "answer_first") {
     whyItMatters = "첫 문장에서 생각을 먼저 말하면 듣는 사람이 답의 방향을 빨리 알 수 있어요.";
     nextAction = "같은 질문에 다시 답하면서 첫 문장에 내 생각을 먼저 말해 보세요.";
