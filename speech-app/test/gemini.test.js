@@ -9,6 +9,7 @@ import {validateSemantics,validateImpressionCoaching,summarizeImpressions,ground
 import {requireAnalysisStage} from '../lib/analysisFailure.js';
 import {computeAxes} from '../lib/axes.js';
 import {coachResponseFormat} from '../lib/coach.js';
+import {applyRecommendation} from '../lib/personalizedPractice.js';
 
 const fixture=(labels=['친근한'])=>({schemaVersion:'1.0',status:'valid',quality:{speechPresent:true,sufficientEvidence:true,backgroundNoise:'low',audioDistortion:false,limitations:[]},voiceCharacteristics:[{label:'부드러운',observation:'첫 소리가 부드럽게 이어짐'}],speakingStyle:[],keywords:labels.map(label=>({label,category:'interpersonal',salience:'dominant',observation:'첫인사에서 말끝을 가볍게 올려 이어 말함',evidence:[{quote:'안녕하세요',region:'도입부',feature:'말끝을 가볍게 올림'}]})),takeSummary:'첫인사에서 말끝이 부드럽게 이어져 친근하게 들려요.',limitations:[],heldReason:null});
 test('provider diagnostics retain only allowlisted codes, never vendor request text',()=>{
@@ -72,6 +73,11 @@ test('pause choices resolve to server-owned verbatim boundaries, including punct
   assert.equal(result.pauses[0].boundaryIndex,6);
   assert.equal(result.pauses[0].beforeText,'먼저 듣고,');
   assert.throws(()=>resolveSemanticBoundaries({...raw,pauses:[{...raw.pauses[0],boundaryId:'invented'}]},pauseCandidates));
+});
+test('integrated recommendations preserve the generated job-specific answer',()=>{
+  const script={id:'job_script',mode:'read',question:'수리 지연 시 어떻게 안내하나요?',answer:'고장 원인을 점검하고, 고객님께 예상 수리 시간을 안내하겠습니다.'};
+  const result=applyRecommendation(script,{exerciseId:'pause_actions',goalId:'meaningful_pause',reasonCode:'integrated_coaching'});
+  assert.equal(result.answer,script.answer);assert.equal(result.question,script.question);
 });
 test('coaching stores actual target separately; summary signature reuses without calls',async()=>{
   const c=validateImpressionCoaching({strengths:['첫인사가 부드러워요.'],targetDifferences:['안내 경계를 더 나눠 보세요.'],recommendedAction:'확인하고 뒤에서 잠깐 쉬어 보세요.',practiceSuggestion:'same_script',exerciseId:'pause_actions',evidenceQuotes:['확인하고']},{targetImpression:'차분하게',practiceMode:'read',words:[],durationSec:2});

@@ -59,7 +59,10 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
     const history=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());
     assert.equal(history.takes[0].feedback.impressionCoaching.targetImpression,expectedTarget);assert.equal(geminiCalls,1);
     const duplicate=await send(440,expectedTarget);assert.equal(duplicate.data.takeId,first.data.takeId);assert.equal(geminiCalls,1);
+    const replay=await realFetch(base+'/api/scripts/replay',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({takeId:first.data.takeId})}).then(r=>r.json());
+    assert.equal(replay.script.answer,script.answer);script=replay.script;
     expectedTarget='';const second=await send(450,'');assert.equal(second.status,200);assert.equal(second.data.feedback.impressionCoaching.targetImpression,'');assert.deepEqual(second.data.feedback.impressionCoaching.targetDifferences,[]);
+    assert.equal(second.data.feedback.impressionComparison.previousTakeId,first.data.takeId);
     failGemini=true;const failed=await send(460,'');assert.equal(failed.status,503);assert.equal(failed.data.code,'gemini');
     const after=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());
     assert.equal(after.speakingProfile.listenerProfile.count,2);assert.equal(after.takes.find(t=>t.id===failed.data.takeId).feedback,null);
@@ -68,5 +71,6 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
     const deleted=await realFetch(base+`/api/takes/${session.userId}/${first.data.takeId}`,{method:'DELETE',headers:{Cookie:cookie}});assert.equal(deleted.status,200);
     const gone=await realFetch(base+`/api/takes/${session.userId}/${first.data.takeId}/audio`,{headers:{Cookie:cookie}});assert.equal(gone.status,404);
     const restored=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());assert.equal(restored.speakingProfile.listenerProfile.count,1);
+    assert.equal(restored.takes.find(t=>t.id===second.data.takeId).feedback.impressionComparison,null);
   } finally {globalThis.fetch=realFetch;await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});}
 });

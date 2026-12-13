@@ -183,13 +183,14 @@ export function applyRecommendation(script, recommendation) {
   const exercise = EXERCISES.find(e => e.id === recommendation.exerciseId && e.goalId === recommendation.goalId);
   if (!exercise || !exercise.modes.includes(script.mode || 'read')) throw new Error('incompatible recommendation');
   let next = { ...script };
-  if (exercise.condition === 'clause') {
+  const integrated = recommendation.reasonCode === 'integrated_coaching';
+  if (!integrated && exercise.condition === 'clause') {
     next.answer = '상황을 먼저 확인하고, 필요한 내용을 담당자에게 전달하겠습니다.';
     next.question = '문제가 생겼을 때 어떤 순서로 대응하시겠어요?';
-  } else if (exercise.condition === 'sentence' && !/[.!?]\s+\S/.test(next.answer || '')) {
+  } else if (!integrated && exercise.condition === 'sentence' && !/[.!?]\s+\S/.test(next.answer || '')) {
     next.answer = '먼저 상황을 확인하겠습니다. 이후 필요한 내용을 담당자에게 전달하겠습니다.';
   }
-  if (!goalFitsScript(exercise.goalId, next) && script.mode !== 'free') {
+  if (!integrated && !goalFitsScript(exercise.goalId, next) && script.mode !== 'free') {
     next.answer = '먼저 상황을 확인하겠습니다. 이후 필요한 내용을 담당자에게 전달하겠습니다.';
     next.question = '문제가 생겼을 때 어떤 순서로 대응하시겠어요?';
   }
