@@ -5,7 +5,7 @@
 import * as sttMod from "./stt.js";
 import * as openaiCoach from "./coach.js";
 import { hasElevenLabs } from "./elevenlabs.js";
-import { hasEtri } from "./etri.js";
+import { hasEtri, etriEnabled } from "./etri.js";
 import { parselmouthAvailable } from "./acoustics.js";
 
 function envFlag(name) {
@@ -40,7 +40,7 @@ export function providerStatus() {
     stt,
     llm: liveLlm ? "openai" : "mock",
     tts: keys.elevenlabs ? "elevenlabs" : "unavailable",
-    etri: keys.etri ? "configured" : "held",
+    etri: !etriEnabled() ? 'disabled' : keys.etri ? "configured" : "held",
     liveStt,
     liveLlm,
     mode,

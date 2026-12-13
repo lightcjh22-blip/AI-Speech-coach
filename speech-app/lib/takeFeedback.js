@@ -8,6 +8,7 @@ import { findWordSpan, normalizeCompareText } from "./align.js";
 import { calledParticle, displayKeyword, hasFinalConsonant, subjectParticle } from "./practiceGoals.js";
 import { comparePractice, targetObservation } from './personalizedPractice.js';
 import { pronunciationUnavailableText } from './pronunciationStatus.js';
+import { transcriptEvidence } from './transcriptEvidence.js';
 
 /** Conservative loudness gap before naming which word was louder. */
 export const STRENGTH_DIFF_DB = 3;
@@ -397,6 +398,9 @@ export function buildTakeFeedback(take = {}, opts = {}) {
   let pronunciation = null;
   if (mock) {
     pronunciation = null;
+  } else if (take.etri?.reasonCode === 'disabled_by_configuration') {
+    const evidence = transcriptEvidence(take);
+    pronunciation = {kind:'transcript_reference',text:evidence.status === 'valid' ? '발음 점검은 전사·녹음 참고 분석이에요. 다르게 인식된 부분을 다시 들어 확인하며, 자음·모음별 정확도 점수는 매기지 않아요.' : '개별 발음의 정확도는 평가하지 않았어요. 전사와 녹음을 함께 확인해 주세요.'};
   } else if (reading && isValidEtriEvidence(take)) {
     pronunciation = {
       kind: "score",

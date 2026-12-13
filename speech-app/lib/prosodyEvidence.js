@@ -1,6 +1,6 @@
 // Observability of the user's own utterance, never similarity to a model speaker.
 export function actualProsodyEvidence({observations = {}, words = [], transcript = ''}) {
-  const timed = words.filter(w => String(w.word || '').trim() && Number.isFinite(w.start) && Number.isFinite(w.end) && w.start >= 0 && w.end > w.start);
+  const timed = words.filter(w => (!w.type || w.type === 'word') && String(w.word || '').trim() && Number.isFinite(w.start) && Number.isFinite(w.end) && w.start >= 0 && w.end > w.start);
   const pitch = observations.pitch;
   const intensity = observations.intensityPraat;
   const valid = Boolean(transcript.trim() && timed.length >= 2 && pitch?.status === 'valid' && pitch.f0?.n >= 4 && Number.isFinite(pitch.f0.mean) && intensity?.status === 'valid' && Number.isFinite(intensity.intensity?.mean) && observations.fluency?.status === 'valid');

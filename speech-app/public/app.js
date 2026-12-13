@@ -668,7 +668,7 @@
       </section>
       <section class="profile-measurements" aria-labelledby="measurement-title">
         <h2 id="measurement-title">음성 측정 상세</h2>
-        <button type="button" class="btn" data-action="check-etri">ETRI 연결 점검</button><p id="etri-check-result" role="status"></p>
+        <p><strong>현재 분석: ElevenLabs 전사 · Praat 음향 측정 · GPT 코칭</strong></p><p>ETRI는 사용하지 않아요. 발음 항목은 전사와 녹음의 대조를 돕는 참고 분석이며, 개별 음소의 정확도 점수를 제공하지 않아요.</p>
         <p>최근 녹음 최대 10건의 측정값과 처리 상태예요. 중단된 녹음은 모든 축·진단·코칭에서 제외하며, 아래 수치는 점검용으로만 보존해요.</p>
         <p>음높이·강도·쉼은 각각의 관찰값이며 좋은 말하기의 점수가 아니에요. 휴대폰의 녹음 거리와 자동 음량 조절이 강도에 영향을 줍니다. 보정하지 않은 dB는 실제 음압 수준으로 해석하지 않아요.</p>
         ${(profile.measurementDetails || []).map(row => `<article><h3>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</h3>
@@ -1412,10 +1412,10 @@
       rate: "말한 길이와 내용이 확인된 녹음이 있으면 이 항목을 볼 수 있어요.",
       clarity:
         axis?.hint ||
-        "예시 답변을 소리 내어 읽으면 발음 평가를 받을 수 있어요.",
-      strength: "같은 녹음에서 두 단어를 비교할 수 있으면 이 항목을 볼 수 있어요.",
+        "전사와 녹음을 대조해 확인할 부분을 찾을 수 있어요. 개별 발음 정확도 점수는 제공하지 않아요.",
+      strength: "녹음의 강도 변화와 시간 구간이 확인되면 이 항목을 볼 수 있어요. 단어 경계가 확인된 경우 단어별 상대 강도도 비교해요.",
       fluency: "말한 구간이 확인된 녹음이 있으면 이 항목을 볼 수 있어요.",
-      impression: axis?.hint || "실제 발화의 운율는 준비 중이에요.",
+      impression: axis?.hint || "실제 발화의 운율은 준비 중이에요.",
     };
     const evidence = speakingProfile?.radarEvidence?.find(row=>row.id===id);
     const records = (speakingProfile?.records || []).filter(row=>evidence?.takeIds.includes(row.id));

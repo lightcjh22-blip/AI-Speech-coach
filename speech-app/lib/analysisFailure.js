@@ -34,7 +34,7 @@ export function requireAnalysisStage(stage, result, practiceMode = 'read') {
   if (stage === 'stt') ok = result?.mode === 'live' && result?.provider !== 'mock' && Boolean(result?.text?.trim());
   if (stage === 'acoustics') ok = result?.valid === true;
   if (stage === 'etri') {
-    ok = practiceMode === 'free' || (result?.status === 'valid' && Number.isFinite(result.rawScore) && result.rawScore >= 1 && result.rawScore <= 5);
+    ok = practiceMode === 'free' || (result?.status === 'skipped' && result.reasonCode === 'disabled_by_configuration') || (result?.status === 'valid' && Number.isFinite(result.rawScore) && result.rawScore >= 1 && result.rawScore <= 5);
     code = `etri_${pronunciationFailureCode(result) || 'unavailable'}`;
   }
   if (stage === 'coach') ok = ['live','rules'].includes(result?.mode) && Boolean(result?.feedbackText?.trim());
@@ -45,7 +45,7 @@ export function storedAnalysisFailure(take) {
   if (take?.pipelineError) return analysisFailure(take.pipelineError.code);
   if (take?.status === 'failed') return analysisFailure('unknown');
   if (take?.transcriptIsMock || take?.sttProvider === 'mock') return analysisFailure('stt');
-  if (take?.practiceMode !== 'free' && take?.etri && take.etri.status !== 'valid') {
+  if (take?.practiceMode !== 'free' && take?.etri && take.etri.status !== 'valid' && !(take.etri.status === 'skipped' && take.etri.reasonCode === 'disabled_by_configuration')) {
     return analysisFailure(`etri_${pronunciationFailureCode(take.etri)}`);
   }
   return null;

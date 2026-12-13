@@ -542,13 +542,15 @@ await check("HTTP binds the viewed script goal and keeps it after script change,
       audio,
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
+    let etriCalls = 0;
+    process.env.ETRI_ENABLED = 'false';
     const originalFetch = globalThis.fetch;
     process.env.OPENAI_API_KEY = 'isolated-vendor-fixture';
     process.env.ETRI_ACCESS_KEY = 'isolated-vendor-fixture';
     process.env.ELEVENLABS_API_KEY = '';
     globalThis.fetch = async (url, options) => {
       if (String(url).includes('/audio/transcriptions')) return {ok:true,json:async()=>({text:scriptA.answer,words:scriptA.answer.split(/\s+/).map((word,i)=>({word,start:i*.04,end:(i+1)*.04}))})};
-      if (String(url).includes('WiseASR_PronunciationKor')) return {ok:true,json:async()=>({result:0,return_object:{score:'3.4'}})};
+      if (String(url).includes('WiseASR_PronunciationKor')) { etriCalls++; throw new Error('Unexpected ETRI request'); }
       if (String(url).includes('/chat/completions')) return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({feedbackText:'실제 전사에서 확인한 행동을 한 문장으로 정리해 보세요.',clips:[]})}}]})};
       throw new Error('Unexpected network request in isolated test');
     };
@@ -567,6 +569,10 @@ await check("HTTP binds the viewed script goal and keeps it after script change,
     const saved = await getTake(started.userId, result.takeId);
     assert.equal(saved.practiceGoal.id, scriptA.practiceGoal.id);
     assert.equal(saved.scriptId, scriptA.id);
+    assert.equal(etriCalls, 0);
+    assert.equal(saved.etri.reasonCode, 'disabled_by_configuration');
+    assert.equal(result.axes.unlockedCount, 5);
+    assert.equal(saved.coachMode, 'live');
 
     if (typeof mod._resetApiRateLimitsForTests === "function") mod._resetApiRateLimitsForTests();
     const reanalyzed = await request(

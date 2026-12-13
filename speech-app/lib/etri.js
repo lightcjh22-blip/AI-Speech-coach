@@ -13,12 +13,15 @@
 
 import fs from "node:fs/promises";
 import { pronunciationFailureCode } from './pronunciationStatus.js';
+export function etriEnabled() { return process.env.ETRI_ENABLED === 'true'; }
+export function suspendedEtri() { return {status:'skipped', reasonCode:'disabled_by_configuration', reason:'ETRI 보류 · 전사와 음향 근거로 분석', rawScore:null}; }
 
 // Empty audio checks the gateway only. It is never a pronunciation evaluation.
 export async function probePronunciationAccess() {
+  if (!etriEnabled()) return {code:'disabled'};
   if (!hasEtri()) return {code:'missing_key'};
   const url = etriApiUrl();
-  if (!etriUrlAllowed(url)) return {code:'connection'};
+  if (!etriUrlAllowed(url).ok) return {code:'connection'};
   try {
     const response = await fetch(url, {method:'POST', headers:{Authorization:etriAccessKey(),'Content-Type':'application/json; charset=UTF-8'},
       body:JSON.stringify({argument:{language_code:'korean',script:'',audio:''}}),signal:AbortSignal.timeout(10000)});

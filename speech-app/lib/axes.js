@@ -4,6 +4,7 @@
  */
 
 import { storedAnalysisFailure } from './analysisFailure.js';
+import { transcriptEvidence } from './transcriptEvidence.js';
 
 export const AXIS_IDS = [
   "rate",
@@ -15,7 +16,7 @@ export const AXIS_IDS = [
 
 export const AXIS_LABELS = {
   rate: "속도",
-  clarity: "발음·명료도",
+  clarity: "발음 점검·전사 참고",
   strength: "성량·강약",
   fluency: "유창성",
   impression: "실제 발화의 운율",
@@ -73,7 +74,7 @@ function clarityHint(etriLatest, hasVowelEvidence) {
     return `최근 대본 읽기 발음평가: ${etriLatest.rawScore}/5점. 이 점수는 해당 대본을 읽은 결과예요.`;
   }
   if (hasVowelEvidence) return "여러 녹음에서 같은 모음을 비교할 수 있어요.";
-  return "예시 답변을 소리 내어 읽으면 발음 평가를 받을 수 있어요.";
+  return "전사와 단어 시간 정보가 확보되면 발음 점검 후보를 확인할 수 있어요. 개별 음소의 정확도 점수는 제공하지 않아요.";
 }
 
 /**
@@ -85,6 +86,7 @@ export function computeAxes(takes = []) {
     rate: [],
     clarity: [], // { vowel, takeId }
     etri: [], // { takeId, rawScore, createdAt, scriptText }
+    transcript: [],
     strength: [],
     fluency: [],
     impression: [],
@@ -99,6 +101,9 @@ export function computeAxes(takes = []) {
     // Idempotency: same account + same file content hash should not double-count
     const fileKey = take.contentHash || take.sourceHash || take.id;
     const obs = take.observations || {};
+    if (transcriptEvidence(take).status === 'valid' && !seenFileKeys.has(`transcript:${fileKey}`)) {
+      evidence.transcript.push({takeId:take.id}); seenFileKeys.add(`transcript:${fileKey}`);
+    }
 
     if (obs.rate?.status === "valid" && obs.rate.spokenSyllables > 0) {
       if (!seenFileKeys.has(`rate:${fileKey}`)) {
@@ -134,10 +139,10 @@ export function computeAxes(takes = []) {
       }
     }
 
-    if (obs.strength?.status === "valid") {
+    if (obs.strength?.status === "valid" || (obs.intensityPraat?.status === 'valid' && Number.isFinite(obs.intensityPraat.intensity?.mean))) {
       const key = `strength:${fileKey}`;
       if (!seenFileKeys.has(key)) {
-        evidence.strength.push({ takeId: take.id, words: obs.strength.words });
+        evidence.strength.push({ takeId: take.id, words: obs.strength?.words || [], intensity:obs.intensityPraat || null });
         seenFileKeys.add(key);
       }
     }
@@ -174,7 +179,7 @@ export function computeAxes(takes = []) {
   const vowelsWith2 = Object.entries(byVowel).filter(([, set]) => set.size >= 2);
   if (vowelsWith2.length >= 2) clarityUnlocked = true;
   const etriUnlocked = evidence.etri.length >= 1;
-  if (etriUnlocked) clarityUnlocked = true;
+  if (etriUnlocked || evidence.transcript.length) clarityUnlocked = true;
   const etriLatest = evidence.etri
     .slice()
     .sort((a, b) => takeTime(b) - takeTime(a) || String(b.takeId).localeCompare(String(a.takeId)))[0] || null;
@@ -202,14 +207,16 @@ export function computeAxes(takes = []) {
         tablePreviewAvailable: evidence.clarity.length >= 1,
       },
       badge: evidence.clarity.length >= 1 ? "모음 분석 열림" : null,
-      evidenceCount: evidence.clarity.length + evidence.etri.length,
+      evidenceCount: new Set([...evidence.clarity,...evidence.etri,...evidence.transcript].map(row=>row.takeId)).size,
+      transcriptCount: evidence.transcript.length,
       etriCount: evidence.etri.length,
       etriLatest,
       unlockReasons: [
+        ...(evidence.transcript.length ? ['transcript_review'] : []),
         ...(etriUnlocked ? ["etri"] : []),
         ...(vowelsWith2.length >= 2 ? ["vowels"] : []),
       ],
-      hint: clarityHint(etriLatest, evidence.clarity.length >= 1),
+      hint: evidence.transcript.length ? '실제 전사와 녹음에서 발음 점검 후보를 확인할 수 있어요. 전사 차이는 인식 오류일 수도 있으며, 음소별 발음 정확도 점수는 제공하지 않아요.' : clarityHint(etriLatest, evidence.clarity.length >= 1),
       score: null,
     },
     strength: {

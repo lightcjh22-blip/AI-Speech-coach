@@ -482,6 +482,7 @@ function summarizeTake(t) {
     etri: t.etri
       ? {
           status: t.etri.status,
+          reasonCode: t.etri.reasonCode || null,
           reason: t.etri.reason,
           rawScore: t.etri.rawScore ?? null,
           scale: t.etri.scale ?? null,

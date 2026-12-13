@@ -10,6 +10,7 @@ import { buildTakeFeedback } from "./takeFeedback.js";
 import { buildPersonalizedPractice } from './personalizedPractice.js';
 import { recentMeasurementDetails } from './measurementDetails.js';
 import { storedAnalysisFailure } from './analysisFailure.js';
+import { transcriptEvidence } from './transcriptEvidence.js';
 
 export const PROFILE_LIMIT = 10;
 
@@ -108,7 +109,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
   const readEtri = selected.filter((t) => isValidEtriEvidence(t));
   const vowelTakes = selected.filter(hasValidVowel);
   const rateTakes = selected.filter((t) => t.observations?.rate?.status === "valid");
-  const strengthTakes = selected.filter((t) => t.observations?.strength?.status === "valid");
+  const strengthTakes = selected.filter((t) => t.observations?.strength?.status === "valid" || (t.observations?.intensityPraat?.status === 'valid' && Number.isFinite(t.observations.intensityPraat.intensity?.mean)));
   const fluencyTakes = selected.filter((t) => t.observations?.fluency?.status === "valid");
 
   const repeat = strengthRepeat(selected);
@@ -148,7 +149,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
     records: selected.map(t => ({id:t.id,createdAt:t.createdAt,question:t.question || '',hasAudio:playable(t)})),
     radarEvidence: [
       {id:'rate',label:'속도',takeIds:rateTakes.map(t=>t.id)},
-      {id:'clarity',label:'발음·명료도',takeIds:selected.filter(t=>isValidEtriEvidence(t)||hasValidVowel(t)).map(t=>t.id)},
+      {id:'clarity',label:'발음 점검',takeIds:selected.filter(t=>transcriptEvidence(t).status==='valid'||isValidEtriEvidence(t)||hasValidVowel(t)).map(t=>t.id)},
       {id:'strength',label:'성량·강약',takeIds:strengthTakes.map(t=>t.id)},
       {id:'fluency',label:'유창성',takeIds:fluencyTakes.map(t=>t.id)},
       {id:'impression',label:'운율 관찰',takeIds:selected.filter(t=>t.impressionCompare?.status==='valid').map(t=>t.id)},
@@ -160,9 +161,9 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
     items: [
       {
         id: "pronunciation",
-        label: "발음평가",
-        basis: `대본 읽기 ${readEtri.length}건 기준`,
-        count: readEtri.length,
+        label: "발음 점검 · 전사 참고",
+        basis: `전사·시간 근거 ${selected.filter(t=>transcriptEvidence(t).status==='valid').length}건 · 음소 정확도 평가 아님`,
+        count: selected.filter(t=>transcriptEvidence(t).status==='valid'||isValidEtriEvidence(t)).length,
         latestScore: readEtri[0] ? readEtri.slice().sort((a, b) => takeTime(b) - takeTime(a))[0].etri.rawScore : null,
       },
       {

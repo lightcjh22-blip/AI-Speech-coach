@@ -35,7 +35,7 @@ import { measureRecording } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { alignScript } from "./lib/align.js";
 import { actualProsodyEvidence } from './lib/prosodyEvidence.js';
-import { evaluatePronunciation, probePronunciationAccess } from "./lib/etri.js";
+import { evaluatePronunciation, probePronunciationAccess, etriEnabled, suspendedEtri } from "./lib/etri.js";
 import { pronunciationFailureCode } from './lib/pronunciationStatus.js';
 import { buildTakeFeedback } from "./lib/takeFeedback.js";
 import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
@@ -78,7 +78,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261213r";
+const ASSET_VERSION = "20261213s";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -675,7 +675,7 @@ app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async
 
 app.post('/api/diagnostics/etri', requireSession(), analyzeLimiter, async (req,res) => {
   const result = await probePronunciationAccess();
-  const message = result.code === 'not_rejected' ? 'ETRI 연결 점검 요청이 인증 단계에서 거절되지는 않았어요. 빈 음성으로 연결만 확인했으며 실제 발음평가 성공 여부는 녹음 분석으로 확인해야 해요.'
+  const message = result.code === 'disabled' ? 'ETRI는 현재 사용하지 않습니다. 전사·음향 측정·GPT 코칭으로 분석합니다.' : result.code === 'not_rejected' ? 'ETRI 연결 점검 요청이 인증 단계에서 거절되지는 않았어요. 빈 음성으로 연결만 확인했으며 실제 발음평가 성공 여부는 녹음 분석으로 확인해야 해요.'
     : analysisFailure(`etri_${result.code}`).message;
   console.info('[etri-access-check]', JSON.stringify(result));
   res.json({...result,message});
@@ -957,6 +957,8 @@ app.post(
     };
 
     requireAnalysisStage('acoustics', acoustics);
+    if (!acoustics.observations?.silence?.valid) throw new AnalysisError('acoustics');
+    if (process.env.PRAAT_REQUIRED === 'true' && !['parselmouth','praat'].includes(acoustics.observations?.pitch?.engine)) throw new AnalysisError('acoustics');
 
     // Retain observations for inspection, even when a later stage fails.
     // status remains failed: these records must never unlock axes or generate coaching.
@@ -967,11 +969,11 @@ app.post(
     // ETRI — scripted only. A failure blocks every axis and coaching, but retains diagnostics.
     activeStage = "etri";
     const tEtri = Date.now();
-    let etri = {
+    let etri = !etriEnabled() ? suspendedEtri() : {
       status: "skipped",
       reason: "WAV 또는 낭독 조건 미충족",
     };
-    if (stages.wav.path && practiceMode !== "free") {
+    if (etriEnabled() && stages.wav.path && practiceMode !== "free") {
       etri = await evaluatePronunciation({
         wavPath: stages.wav.path,
         script: stt.text,
@@ -979,7 +981,7 @@ app.post(
         mode: practiceMode,
       });
     }
-    stages.etri = { ok: etri.status === "valid", ms: Date.now() - tEtri, status: etri.status };
+    stages.etri = { ok: etri.status === "valid", ms: Date.now() - tEtri, status: etri.status, reasonCode:etri.reasonCode };
     console.info('[pronunciation]', JSON.stringify({ status: etri.status, code: pronunciationFailureCode(etri), ms: stages.etri.ms }));
 
     failureRecord.etri = etri;

@@ -111,7 +111,7 @@ check("free, failed, mock, and held ETRI do not unlock clarity", () => {
     assert.equal(axes.axes.clarity.unlocked, false, take.id);
   }
   const emptyHint = computeAxes([]).axes.clarity.hint;
-  assert.equal(emptyHint, "예시 답변을 소리 내어 읽으면 발음 평가를 받을 수 있어요.");
+  assert.match(emptyHint, /개별 음소의 정확도 점수는 제공하지 않아요/);
 });
 
 check("same file hash counts one ETRI result", () => {
@@ -495,7 +495,7 @@ check("mixed free answers are not averaged into pronunciation", () => {
   const pronunciation = profile.items.find((item) => item.id === "pronunciation");
   assert.equal(profile.recordingCount, 10);
   assert.equal(pronunciation.count, 2);
-  assert.equal(pronunciation.basis, "대본 읽기 2건 기준");
+  assert.match(pronunciation.basis, /전사·시간 근거.*음소 정확도 평가 아님/);
   assert.equal(profile.items.find((item) => item.id === "vowels").label, "모음 비교");
   assert.equal(profile.items.find((item) => item.id === "impression").basis, "운율 관찰 0건 기준");
 });
