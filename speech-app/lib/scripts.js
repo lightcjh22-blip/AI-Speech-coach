@@ -5,6 +5,11 @@
 
 import { questionsLookAlike } from "./practiceGoals.js";
 
+/** Generated speech is plain text; emphasis belongs to verified practice targets. */
+export function normalizeGeneratedSpeech(value) {
+  return String(value || '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').trim();
+}
+
 /** Banned meta lines that must never enter queue (generation or fallback). */
 export const BANNED_PHRASES = [
   "오늘 말씀은 다른 상황으로 이어서 드리겠습니다",
@@ -252,6 +257,11 @@ export function validateScriptCandidate(item, ctx) {
   if (needsAnswer && !item?.answer?.trim()) reasons.push("empty_answer");
 
   const blob = `${item?.question || ""} ${item?.answer || ""}`;
+  if (/\*\*|__/.test(blob)) reasons.push("markdown_in_speech");
+  // Reject the reported malformed request/listening construction; do not rewrite user speech.
+  if (/고객님께\s+(?:수리\s+)?요청\s*내용을\s+(?:자세히\s+)?들어드리/.test(blob)) {
+    reasons.push("unnatural_listening_expression");
+  }
   for (const ban of BANNED_PHRASES) {
     if (blob.includes(ban)) reasons.push("banned_phrase");
   }

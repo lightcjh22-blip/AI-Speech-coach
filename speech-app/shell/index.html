@@ -53,7 +53,7 @@
 
     <!-- Onboarding -->
     <section id="onboarding" class="screen screen--onboarding" aria-labelledby="brand-title">
-      <header class="hero">
+      <header class="sr-only">
         <h1 id="brand-title" class="hero__lead">어떤 상황을 준비하고 싶나요?</h1>
       </header>
 
@@ -64,8 +64,9 @@
             <li data-step-dot aria-current="step"></li>
             <li data-step-dot></li>
             <li data-step-dot></li>
+            <li data-step-dot></li>
           </ol>
-          <p id="onboarding-step-count" class="onboarding-steps__count">1/3</p>
+          <p id="onboarding-step-count" class="onboarding-steps__count">1/4</p>
         </div>
         <p id="onboarding-step-live" class="sr-only" aria-live="polite"></p>
 
@@ -130,6 +131,9 @@
               <input id="job-duties" name="jobDuties" type="text" maxlength="300" placeholder="모호할 때 업무 단서를 적어 주세요" />
             </label>
 
+          </div>
+          <div class="onboarding-step" data-onboarding-step="4" hidden>
+            <h2 class="onboarding-step__title" tabindex="-1">나에게 맞는 연습을 준비해요</h2>
             <label class="field">
               <span class="field__label">목표 인상 (선택)</span>
               <input id="goal" name="goal" type="text" maxlength="80" placeholder="예: 차분하고 신뢰감 있게" />
@@ -141,23 +145,24 @@
             </label>
 
             <fieldset class="field field--situation">
-              <legend class="field__label">모음 참조표 집단 (선택 · 음성으로 추정하지 않음)</legend>
-              <div class="situation-options" role="radiogroup" aria-label="참조표 집단">
+              <legend class="field__label">성별 선택 (선택 사항)</legend>
+              <div class="situation-options" role="radiogroup" aria-label="성별 선택">
                 <label class="chip">
                   <input type="radio" name="genderGroup" value="" checked />
                   <span>선택 안 함</span>
                 </label>
                 <label class="chip">
                   <input type="radio" name="genderGroup" value="male" />
-                  <span>남성 표</span>
+                  <span>남성</span>
                 </label>
                 <label class="chip">
                   <input type="radio" name="genderGroup" value="female" />
-                  <span>여성 표</span>
+                  <span>여성</span>
                 </label>
               </div>
             </fieldset>
 
+            <p class="msg__note">성별은 모음 비교의 참고 기준에만 사용하며, 선택하지 않아도 연습할 수 있어요.</p>
             <aside class="privacy-note" aria-label="개인정보·데이터 안내">
               <p class="privacy-note__title">연습 데이터 안내</p>
               <ul class="privacy-note__list">

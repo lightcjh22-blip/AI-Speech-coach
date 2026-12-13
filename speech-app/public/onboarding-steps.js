@@ -251,9 +251,11 @@
       goNext();
       return;
     }
-    if (!validateStep(0) || !validateStep(1) || !validateStep(index)) {
+    const invalidStep = steps.findIndex((_, i) => !validateStep(i));
+    if (invalidStep !== -1) {
       event.preventDefault();
       event.stopPropagation();
+      showInstant(invalidStep);
     }
   }, true);
 

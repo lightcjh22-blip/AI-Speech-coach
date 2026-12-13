@@ -5,7 +5,7 @@
  * jobTitle is preserved on every issued script (never collapsed to 「기타」).
  */
 
-import { scriptsFor, validateScriptCandidate, BANNED_PHRASES } from "./scripts.js";
+import { scriptsFor, validateScriptCandidate, BANNED_PHRASES, normalizeGeneratedSpeech } from "./scripts.js";
 import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
 import {
   searchInterviewCases,
@@ -276,6 +276,9 @@ async function liveGenerate(input) {
 - 사용자가 입력한 희망 직무와 실제 업무 맥락을 반영하세요.
 - 추상적인 표현을 반복하지 말고, 행동 순서와 구체적인 대응 방법을 넣으세요.
 - 실제 면접에서 말할 수 있는 자연스러운 한국어 구어체와 정중한 문체를 쓰세요.
+- 면접 답변은 면접관에게 자신의 업무 방식을 설명하는 말입니다. 고객에게 직접 하는 안내 대사와 섞지 마세요.
+- 조사와 서술어의 호응을 검토하세요. '고객님께 수리 요청 내용을 자세히 들어드리겠습니다' 대신 '고객님이 요청하신 수리 내용을 자세히 듣고, 제품 상태를 확인하겠습니다'처럼 쓰세요. 고객의 말씀을 듣는 행동에 불필요한 '드리다'를 덧붙이지 마세요.
+- 출력 전에 질문에 대한 답인지, 실제로 소리 내어 말할 때 자연스러운지, 직무에 맞는 행동인지 검토한 최종 문장만 반환하세요.
 - 사용자에게 없는 경력·수치·성과·근무 경험을 만들지 마세요.
 - 매장 정책이나 권한을 모르는 상태에서 무료 증정, 환불, 보상을 확정적으로 약속하지 마세요.
 - 모든 답변을 같은 구조로 기계적으로 만들지 마세요.
@@ -287,6 +290,7 @@ async function liveGenerate(input) {
 - 면접이면 question=면접관 질문, answer=지원자 답변(자유답변 모드면 answer는 빈 문자열).
 - 현장이면 question=고객 말, answer=직원 대사.
 - 대본 문자열에 / 같은 연습 표시를 넣지 마세요.
+- 별표, **굵게**, 밑줄 등 마크다운 표시를 넣지 마세요. 강조할 단어의 표시는 앱이 별도로 처리합니다.
 스키마: {"items":[{"question":string,"answer":string,"hypothetical":boolean}]}`;
 
   const user = `상황=${input.situation} 모드=${input.mode} 희망직무=${hopeJob} 목표=${input.goal || ""}
@@ -328,8 +332,8 @@ ${aihubBlock}
     id: usedCase ? `aihub_gpt_${input.aihubCase.id}_${i}` : `gpt_${Date.now()}_${i}`,
     situation: input.situation,
     mode: input.mode,
-    question: String(it.question || "").trim(),
-    answer: input.mode === "free" ? "" : String(it.answer || "").trim(),
+    question: normalizeGeneratedSpeech(it.question),
+    answer: input.mode === "free" ? "" : normalizeGeneratedSpeech(it.answer),
     role,
     source: usedCase ? "aihub" : "gpt",
     hypothetical: Boolean(it.hypothetical) || !input.experience?.trim(),

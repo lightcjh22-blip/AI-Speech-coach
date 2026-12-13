@@ -320,7 +320,12 @@
     const jobNote = jobNoteText
       ? `<p class="msg__note">${escapeHtml(jobNoteText)}</p>`
       : "";
-    // Provenance stays on the server. Practice cards do not show search or generation source.
+    const corpusUsed = script?.corpus === 'aihub:71592' && Boolean(script?.aihubCaseId || script?.searchSource?.caseId);
+    const sourceText = corpusUsed
+      ? (script?.generationSource === 'aihub_local' ? 'AI-Hub 면접 사례를 바탕으로 구성한 연습입니다.' : 'AI-Hub 면접 사례를 참고해 구성한 예시입니다. 원문 그대로의 답변은 아닙니다.')
+      : script?.source === 'gpt' && !script?.commonPractice
+        ? '직무 정보를 바탕으로 AI가 만든 예시입니다. AI-Hub 면접 말뭉치는 참조하지 않았습니다.'
+        : '기본 연습용 예시입니다. 해당 직무의 실제 면접 답변은 아닙니다.';
     const refBtn = speaking
       ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="tts" data-text="${escapeHtml(
           speaking
@@ -343,7 +348,8 @@
       <p class="msg__actions">${refBtn}
         <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">${otherLabel}</button>
       </p>
-      ${hypo}`;
+      ${hypo}
+      <details class="msg__note"><summary>예시 출처</summary><p>${sourceText}</p></details>`;
   }
 
   function syncJobHiddenFields() {
