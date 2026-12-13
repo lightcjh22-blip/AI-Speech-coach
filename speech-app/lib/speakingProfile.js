@@ -8,6 +8,8 @@ import { existsSync } from "node:fs";
 import { isMockSttTake, isValidEtriEvidence } from "./axes.js";
 import { buildTakeFeedback } from "./takeFeedback.js";
 import { buildPersonalizedPractice } from './personalizedPractice.js';
+import { recentMeasurementDetails } from './measurementDetails.js';
+import { storedAnalysisFailure } from './analysisFailure.js';
 
 export const PROFILE_LIMIT = 10;
 
@@ -30,7 +32,7 @@ function newerThan(a, b) {
 }
 
 export function isProfileEligible(take) {
-  if (!take || take.status === "failed") return false;
+  if (!take || storedAnalysisFailure(take)) return false;
   if (isMockSttTake(take)) return false;
   return true;
 }
@@ -136,6 +138,8 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
 
   return {
     ...personalized,
+    measurementDetails: recentMeasurementDetails(takes),
+    analysisBlocker: storedAnalysisFailure([...takes].sort((a,b)=>takeTime(b)-takeTime(a))[0])?.message || null,
     scopeNote: PROFILE_SCOPE_NOTE,
     basisLabel: basisLabel(count),
     recordingCount: count,
@@ -147,7 +151,7 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
       {id:'clarity',label:'발음·명료도',takeIds:selected.filter(t=>isValidEtriEvidence(t)||hasValidVowel(t)).map(t=>t.id)},
       {id:'strength',label:'성량·강약',takeIds:strengthTakes.map(t=>t.id)},
       {id:'fluency',label:'유창성',takeIds:fluencyTakes.map(t=>t.id)},
-      {id:'impression',label:'운율 비교',takeIds:selected.filter(t=>t.impressionCompare?.status==='valid').map(t=>t.id)},
+      {id:'impression',label:'운율 관찰',takeIds:selected.filter(t=>t.impressionCompare?.status==='valid').map(t=>t.id)},
     ],
     observationScope: scope,
     observation,
@@ -187,10 +191,10 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
       },
       {
         id: "impression",
-        label: "목표 발화와 운율 비교",
-        basis: "준비 중",
-        count: 0,
-        preparing: true,
+        label: "실제 발화의 운율",
+        basis: `운율 관찰 ${selected.filter(t=>t.impressionCompare?.status === "valid").length}건 기준`,
+        count: selected.filter(t=>t.impressionCompare?.status === "valid").length,
+        preparing: !selected.some(t=>t.impressionCompare?.status === "valid"),
       },
     ],
   };

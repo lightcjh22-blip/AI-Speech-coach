@@ -296,23 +296,7 @@ await check("quoted words choose particles from the final syllable", async () =>
     )
   );
 
-  const consonantCoach = await generateFeedback({
-    practiceMode: "read",
-    script: "먼저 주문 내역을 확인하겠습니다.",
-    transcript: "먼저 내역을 확인했습니다.",
-    alignment: { mode: "read", matchRate: 0.8, misses: [{ surface: "주문" }] },
-  });
-  assert.match(consonantCoach.feedbackText, /대본의 ‘주문’이 들리지 않았어요/);
-  assert.equal(consonantCoach.feedbackText.includes("‘주문’가"), false);
-
-  const vowelCoach = await generateFeedback({
-    practiceMode: "read",
-    script: "먼저 사과하겠습니다.",
-    transcript: "먼저 확인하겠습니다.",
-    alignment: { mode: "read", matchRate: 0.8, misses: [{ surface: "사과" }] },
-  });
-  assert.match(vowelCoach.feedbackText, /대본의 ‘사과’가 들리지 않았어요/);
-  assert.equal(vowelCoach.feedbackText.includes("‘사과’이"), false);
+  await assert.rejects(generateFeedback({practiceMode: 'read', transcript:'먼저 확인하겠습니다.'}), /unavailable/);
 });
 
 check("missing target timing does not substitute another word", () => {
@@ -558,11 +542,24 @@ await check("HTTP binds the viewed script goal and keeps it after script change,
       audio,
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
+    const originalFetch = globalThis.fetch;
+    process.env.OPENAI_API_KEY = 'isolated-vendor-fixture';
+    process.env.ETRI_ACCESS_KEY = 'isolated-vendor-fixture';
+    process.env.ELEVENLABS_API_KEY = '';
+    globalThis.fetch = async (url, options) => {
+      if (String(url).includes('/audio/transcriptions')) return {ok:true,json:async()=>({text:scriptA.answer,words:scriptA.answer.split(/\s+/).map((word,i)=>({word,start:i*.04,end:(i+1)*.04}))})};
+      if (String(url).includes('WiseASR_PronunciationKor')) return {ok:true,json:async()=>({result:0,return_object:{score:'3.4'}})};
+      if (String(url).includes('/chat/completions')) return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({feedbackText:'실제 전사에서 확인한 행동을 한 문장으로 정리해 보세요.',clips:[]})}}]})};
+      throw new Error('Unexpected network request in isolated test');
+    };
     const analyzed = await request("POST", "/api/analyze", {
       cookie,
       headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
       body,
     });
+    globalThis.fetch = originalFetch;
+    process.env.OPENAI_API_KEY = '';
+    process.env.ETRI_ACCESS_KEY = '';
     assert.equal(analyzed.status, 200, analyzed.body.toString("utf8").slice(0, 300));
     const result = JSON.parse(analyzed.body.toString("utf8"));
     assert.equal(result.practiceGoal.id, scriptA.practiceGoal.id);

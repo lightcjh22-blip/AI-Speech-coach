@@ -471,6 +471,8 @@ export function buildTakeFeedback(take = {}, opts = {}) {
 
   return {
     comparison: comparePractice(take, opts.previousTakes || []),
+    coachingText: take.status !== 'failed' && take.coachMode === 'live' ? take.feedbackText || '' : '',
+    textComparison: take.alignment?.textComparison || null,
     title,
     practiceTitle,
     when,

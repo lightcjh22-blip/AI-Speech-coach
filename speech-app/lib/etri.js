@@ -12,6 +12,21 @@
  */
 
 import fs from "node:fs/promises";
+import { pronunciationFailureCode } from './pronunciationStatus.js';
+
+// Empty audio checks the gateway only. It is never a pronunciation evaluation.
+export async function probePronunciationAccess() {
+  if (!hasEtri()) return {code:'missing_key'};
+  const url = etriApiUrl();
+  if (!etriUrlAllowed(url)) return {code:'connection'};
+  try {
+    const response = await fetch(url, {method:'POST', headers:{Authorization:etriAccessKey(),'Content-Type':'application/json; charset=UTF-8'},
+      body:JSON.stringify({argument:{language_code:'korean',script:'',audio:''}}),signal:AbortSignal.timeout(10000)});
+    const detail = await response.text();
+    if (!response.ok) return {code:pronunciationFailureCode({reason:`ETRI HTTP ${response.status}`,detail})};
+    return {code:'not_rejected'};
+  } catch (err) { return {code:/timeout/i.test(String(err.name))?'timeout':'connection'}; }
+}
 
 /** Current official Korean pronunciation endpoint (epretx catalog). */
 export const OFFICIAL_ETRI_API_URL =
@@ -212,8 +227,9 @@ export async function evaluatePronunciation(input) {
 
     const data = await res.json();
     // Persist vendor fields only — do not invent phoneme errors or composite clarity.
-    const rawScore = data?.return_object?.score ?? data?.score ?? null;
-    if (rawScore == null) {
+    const scoreValue = data?.return_object?.score ?? data?.score ?? null;
+    const rawScore = typeof scoreValue === 'number' || (typeof scoreValue === 'string' && scoreValue.trim()) ? Number(scoreValue) : null;
+    if (!Number.isFinite(rawScore) || rawScore < 1 || rawScore > 5) {
       return {
         status: "held",
         reason: "발음평가 보류 — 점수 없음",

@@ -1088,6 +1088,23 @@ body.profile-open .atmosphere::after { display: none; }
   transition: transform 1.8s cubic-bezier(.2,.7,.2,1), opacity .65s ease;
 }
 .welcome.is-lit .welcome__light { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+.welcome::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, #fff5ba 0%, #f5e696 25%, #e8d77b 49%, #dcc962 78%);
+  opacity: 0; transition: opacity 1.5s ease .45s;
+}
+.welcome.is-lit::after { opacity: 1; }
+.profile-turning { overflow: hidden; }
+.profile-turning #chat, .profile-turning .screen--profile {
+  transform-origin: center center; backface-visibility: hidden;
+  border-radius: 22px; box-shadow: 0 22px 70px #0008;
+  will-change: transform; pointer-events: none;
+}
+.profile-measurements { margin-top: 2rem; border-top: 1px solid #8d7b3e; padding-top: 1.5rem; }
+.profile-measurements article { margin: 1.2rem 0; padding: 1rem; border-radius: 14px; background: #fff6; }
+.profile-measurements dl { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 1.7fr); gap: .6rem; font-size: .9rem; }
+.profile-measurements dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.profile-measurements p { overflow-wrap: anywhere; }
 .welcome__content {
   height: 100%; height: 100dvh; max-width: 560px; margin: 0 auto;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1095,8 +1112,8 @@ body.profile-open .atmosphere::after { display: none; }
   position: relative;
 }
 .welcome__tap {
-  border: 0; background: none; color: inherit; cursor: pointer; font-family: var(--font-ui);
-  font-size: clamp(1.4rem,5.6vw,2rem); font-weight: 600; line-height: 1.65;
+  border: 0; background: none; color: inherit; cursor: pointer; font-family: var(--font-display);
+  font-size: clamp(1.4rem,5.6vw,2rem); font-weight: 700; line-height: 1.65;
   text-align: center; word-break: keep-all; padding: 0; width: 100%;
 }
 .welcome__tap::after { content: ''; position: absolute; inset: 0; }
@@ -1130,3 +1147,5 @@ body.profile-open .atmosphere::after { display: none; }
 .profile-evidence { padding-left: 1.2rem; }
 .profile-evidence li { padding: .5rem 0; }
 .practice-comparison .msg__actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+
+.profile-analysis-blocker { padding: 1rem; border: 1px solid #9a4d21; border-radius: 12px; background: #fff4cc; color: #633b20; }

@@ -152,6 +152,8 @@ export async function appendTake(userId, take) {
     refAudioId: take.refAudioId || null,
     contentHash: take.contentHash || null,
     wavPath: take.wavPath || null,
+    sampleRate: Number.isFinite(take.sampleRate) ? take.sampleRate : null,
+    clippingRatio: Number.isFinite(take.clippingRatio) ? take.clippingRatio : null,
     durationSec: Number.isFinite(Number(take.durationSec)) ? Number(take.durationSec) : null,
     originalExt: take.originalExt || null,
     transcript: take.transcript || "",
@@ -407,6 +409,7 @@ function summarizeTake(t) {
     feedbackText: t.feedbackText,
     habits: t.habits,
     clips: t.clips,
+    coachMode: t.coachMode,
     hasAudio: Boolean(t.wavPath && existsSync(t.wavPath)),
     durationSec: Number.isFinite(Number(t.durationSec)) ? Number(t.durationSec) : null,
     words: (t.words || []).slice(0, 80).map((word) => ({
@@ -471,6 +474,7 @@ function summarizeTake(t) {
       ? {
           mode: t.alignment.mode,
           matchRate: t.alignment.matchRate,
+          textComparison: t.alignment.textComparison || null,
           misses: t.alignment.misses,
           note: t.alignment.note,
         }

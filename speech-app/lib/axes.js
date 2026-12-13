@@ -3,6 +3,8 @@
  * Unlock = evidence available to compare/view — not a quality score threshold.
  */
 
+import { storedAnalysisFailure } from './analysisFailure.js';
+
 export const AXIS_IDS = [
   "rate",
   "clarity",
@@ -16,7 +18,7 @@ export const AXIS_LABELS = {
   clarity: "발음·명료도",
   strength: "성량·강약",
   fluency: "유창성",
-  impression: "목표 발화와 운율 비교",
+  impression: "실제 발화의 운율",
 };
 
 /**
@@ -91,7 +93,7 @@ export function computeAxes(takes = []) {
   const seenFileKeys = new Set();
 
   for (const take of takes) {
-    if (!take || take.status === "failed") continue;
+    if (!take || storedAnalysisFailure(take)) continue;
     // Mock / fallback STT must not unlock axes or count as real spoken evidence.
     if (isMockSttTake(take)) continue;
     // Idempotency: same account + same file content hash should not double-count
@@ -235,14 +237,14 @@ export function computeAxes(takes = []) {
         need: 1,
         refReady: evidence.impression.length >= 1,
         message:
-          evidence.impression.length >= 1 ? null : "참고 발화 준비 중",
+          evidence.impression.length >= 1 ? null : "전사·음높이·강도·쉼 근거 대기",
       },
       evidenceCount: evidence.impression.length,
       preparing: evidence.impression.length < 1,
       hint:
         evidence.impression.length >= 1
-          ? "목표 발화와 비교할 근거가 있어요."
-          : "목표 발화와 운율 비교는 준비 중이에요.",
+          ? "실제 전사의 시간 구간과 음높이·강도·쉼을 관찰할 근거가 있어요."
+          : "실제 발화의 운율는 준비 중이에요.",
       score: null,
     },
   };

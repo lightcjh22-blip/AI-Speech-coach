@@ -2,6 +2,11 @@
 export function pronunciationFailureCode(result) {
   if (result?.status === 'valid') return null;
   if (result?.failureCode) return result.failureCode;
+  const vendor = String(result?.detail || '');
+  if (/Daily Limit Exceeded|Monthly Limit Exceeded|Yearly Limit Exceeded|Concurrent Limit Exceeded/i.test(vendor)) return 'rate_limit';
+  if (/Too Many IPs|Too Many Keys|Not Allowed IP/i.test(vendor)) return 'ip_restricted';
+  if (/Not Allowed Subpath|Invalid API/i.test(vendor)) return 'service_restricted';
+  if (/Blocked KEY/i.test(vendor)) return 'key_blocked';
   const reason = String(result?.reason || '');
   if (/접속 키 없음/.test(reason)) return 'missing_key';
   if (/HTTP (401|403)\b/i.test(reason)) return 'authentication';
@@ -18,6 +23,9 @@ export function pronunciationUnavailableText(result) {
   const messages = {
     missing_key: '발음평가 연결 설정이 없어 평가를 보류했어요.',
     authentication: '발음평가 서비스에서 인증을 확인하지 못해 평가를 보류했어요.',
+    ip_restricted: 'ETRI가 서버 IP 또는 같은 IP의 키 사용 제한으로 요청을 거절했어요.',
+    service_restricted: 'ETRI가 이 API 경로의 사용을 허용하지 않았어요.',
+    key_blocked: 'ETRI에서 API 키를 차단한 상태예요.',
     rate_limit: '발음평가 서비스의 요청 한도에 도달해 평가를 보류했어요.',
     timeout: '발음평가 서비스의 응답 시간이 초과되어 평가를 보류했어요.',
     connection: '발음평가 서버에 연결하지 못해 평가를 보류했어요.',

@@ -34,7 +34,8 @@ import { toMonoWav } from "./lib/audio.js";
 import { measureRecording } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { alignScript } from "./lib/align.js";
-import { evaluatePronunciation } from "./lib/etri.js";
+import { actualProsodyEvidence } from './lib/prosodyEvidence.js';
+import { evaluatePronunciation, probePronunciationAccess } from "./lib/etri.js";
 import { pronunciationFailureCode } from './lib/pronunciationStatus.js';
 import { buildTakeFeedback } from "./lib/takeFeedback.js";
 import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
@@ -77,7 +78,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261213q";
+const ASSET_VERSION = "20261213r";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -672,6 +673,14 @@ app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async
   }
 });
 
+app.post('/api/diagnostics/etri', requireSession(), analyzeLimiter, async (req,res) => {
+  const result = await probePronunciationAccess();
+  const message = result.code === 'not_rejected' ? 'ETRI 연결 점검 요청이 인증 단계에서 거절되지는 않았어요. 빈 음성으로 연결만 확인했으며 실제 발음평가 성공 여부는 녹음 분석으로 확인해야 해요.'
+    : analysisFailure(`etri_${result.code}`).message;
+  console.info('[etri-access-check]', JSON.stringify(result));
+  res.json({...result,message});
+});
+
 app.get("/api/history/:userId", requireSession({ matchParam: "userId" }), async (req, res) => {
   try {
     const hist = await listHistory(req.sessionUserId);
@@ -924,6 +933,10 @@ app.post(
       reused: Boolean(stt.reused),
     };
 
+    // Compare before measuring: the actual transcript and its timestamps are the basis.
+    const alignment = alignScript({ script: scriptText, transcript: stt.text,
+      mode: practiceMode, words: stt.words });
+    stages.align = { ok: alignment.textComparison?.status !== 'held', ms: 0 };
     // Re-run acoustics with transcript/words once STT done
     let acoustics = acousticResult.value;
     if (stages.wav.path && stt?.text) {
@@ -944,15 +957,14 @@ app.post(
     };
 
     requireAnalysisStage('acoustics', acoustics);
-    const alignment = alignScript({
-      script: scriptText,
-      transcript: stt.text,
-      mode: practiceMode,
-      words: stt.words,
-    });
-    stages.align = { ok: true, ms: 0 };
 
-    // ETRI — scripted only; never blocks local save
+    // Retain observations for inspection, even when a later stage fails.
+    // status remains failed: these records must never unlock axes or generate coaching.
+    Object.assign(failureRecord, { observations: acoustics.observations, alignment,
+      transcript: stt.text, words: stt.words, sttMode: stt.mode, sttProvider: stt.provider,
+      durationSec: acoustics.durationSec, sampleRate: acoustics.sampleRate, clippingRatio: acoustics.clippingRatio });
+
+    // ETRI — scripted only. A failure blocks every axis and coaching, but retains diagnostics.
     activeStage = "etri";
     const tEtri = Date.now();
     let etri = {
@@ -962,7 +974,7 @@ app.post(
     if (stages.wav.path && practiceMode !== "free") {
       etri = await evaluatePronunciation({
         wavPath: stages.wav.path,
-        script: scriptText || question,
+        script: stt.text,
         takeId,
         mode: practiceMode,
       });
@@ -973,11 +985,7 @@ app.post(
     failureRecord.etri = etri;
     requireAnalysisStage('etri', etri, practiceMode);
     activeStage = 'coach';
-    // Impression compare — needs reviewed reference; hold if absent
-    const impressionCompare = {
-      status: "held",
-      reason: "검토된 참고 발화·목표 과제 미연결 — 참고 발화 준비 중",
-    };
+    const impressionCompare = actualProsodyEvidence({observations:acoustics.observations, words:stt.words, transcript:stt.text});
 
     const coachInput = {
       verifiedCoaching: (() => {
@@ -1073,6 +1081,8 @@ app.post(
       contentHash,
       wavPath: stages.wav.path || null,
       durationSec: acoustics.durationSec ?? null,
+      sampleRate: acoustics.sampleRate ?? null,
+      clippingRatio: acoustics.clippingRatio ?? null,
       originalExt: path.extname(uploaded.path),
       transcript: stt.text,
       transcriptRaw: stt.text,
@@ -1186,7 +1196,12 @@ app.post(
         recordingSaved = true;
       } catch { console.error('[analyze-failed] recording persistence failed'); }
     }
-    res.status(503).json({ error: 'analysis_unavailable', ...failure, takeId, recordingSaved });
+    let measurementDetails = [];
+    if (recordingSaved) {
+      try { measurementDetails = buildSpeakingProfile((await getPriorContext(userId)).takes || []).measurementDetails; }
+      catch { /* Preserve the original failure even if diagnostic loading fails. */ }
+    }
+    res.status(503).json({ error: 'analysis_unavailable', ...failure, takeId, recordingSaved, measurementDetails });
   } finally {
     await safeUnlink(uploaded.path);
   }

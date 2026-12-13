@@ -88,6 +88,28 @@ export function tokenizeWords(text) {
  *   words?: Array<{ word: string, start: number, end: number }>
  * }} input
  */
+export function compareTranscript(script, transcript, mode = 'read') {
+  if (mode === 'free') return {status:'not_applicable', edits:[], summary:'자유 답변은 대본 누락을 판정하지 않아요. 실제 전사로 분석해요.'};
+  if (normalizeCompareText(script) === normalizeCompareText(transcript)) return {status:'matched', edits:[], summary:'표기·띄어쓰기를 정리한 대본과 전사가 일치해요.'};
+  const a = tokenizeWords(script), b = tokenizeWords(transcript);
+  if (a.length > 600 || b.length > 600) return {status:'held', edits:[], summary:'대조 길이를 초과해 자동 대조를 보류했어요.'};
+  const dp = Array.from({length:a.length+1}, () => new Uint16Array(b.length+1));
+  for (let i=0;i<=a.length;i++) dp[i][0]=i;
+  for (let j=0;j<=b.length;j++) dp[0][j]=j;
+  const same = (i,j) => normalizeCompareText(a[i]) === normalizeCompareText(b[j]);
+  for (let i=1;i<=a.length;i++) for (let j=1;j<=b.length;j++) dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(same(i-1,j-1)?0:1));
+  const edits=[];
+  let i=a.length,j=b.length;
+  while(i || j) {
+    if(i && j && same(i-1,j-1) && dp[i][j]===dp[i-1][j-1]) {i--;j--;}
+    else if(i && j && dp[i][j]===dp[i-1][j-1]+1) {edits.push({type:'changed',script:a[--i],transcript:b[--j],spokenIndex:j});}
+    else if(i && dp[i][j]===dp[i-1][j]+1) {edits.push({type:'missing',script:a[--i],transcript:'',spokenIndex:j});}
+    else {edits.push({type:'added',script:'',transcript:b[--j],spokenIndex:j});}
+  }
+  edits.reverse();
+  return {status:'different', edits, summary:`대본과 다른 전사 ${edits.length}곳이 있어요. 실제 전사를 기준으로 측정하며, 음성 인식 오류 가능성은 녹음으로 확인해야 해요.`};
+}
+
 export function alignScript(input) {
   const { script, transcript, mode } = input;
   const rawScript = String(script || "");
@@ -108,6 +130,7 @@ export function alignScript(input) {
       transcriptNorm,
       rawScript,
       rawTranscript,
+      textComparison: compareTranscript(rawScript, rawTranscript, 'free'),
     };
   }
 
@@ -165,6 +188,7 @@ export function alignScript(input) {
     transcriptNorm,
     rawScript,
     rawTranscript,
+    textComparison: compareTranscript(rawScript, rawTranscript, 'read'),
   };
 }
 

@@ -647,6 +647,7 @@
     return `
       <section class="feedback-card speaking-profile">
         <h2 class="feedback-card__title">최근 녹음 진단</h2>
+        ${profile.analysisBlocker ? `<p class="profile-analysis-blocker" role="status">${escapeHtml(profile.analysisBlocker)} 해당 녹음은 다섯 항목 모두에 반영하지 않았어요.</p>` : ''}
         <p class="msg__note">${escapeHtml(profile.scopeNote || "")}</p>
         <p class="feedback-card__kicker">${escapeHtml(profile.basisLabel || "")}</p>
         ${profile.maintain ? `<p class="feedback-card__kicker">유지하면 좋은 점</p><p>${escapeHtml(profile.maintain)}</p>` : ''}
@@ -665,10 +666,57 @@
           <p>최근 유효 녹음 최대 10건을 사용해요. 실패·모의 분석·중복 파일은 제외하고, 새 녹음이 들어오면 갱신해요.</p>
           <ol>${(profile.records || []).map(row=>`<li><p>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</p><p>${escapeHtml(row.question || '말하기 연습')}</p>${row.hasAudio ? `<button class="btn" type="button" data-action="play-full" data-take="${escapeHtml(row.id)}">녹음 듣기</button>` : '<span>녹음 원본 없음</span>'}</li>`).join('') || '<li>첫 녹음을 마치면 여기에 기록이 표시돼요.</li>'}</ol></details>
       </section>
+      <section class="profile-measurements" aria-labelledby="measurement-title">
+        <h2 id="measurement-title">음성 측정 상세</h2>
+        <button type="button" class="btn" data-action="check-etri">ETRI 연결 점검</button><p id="etri-check-result" role="status"></p>
+        <p>최근 녹음 최대 10건의 측정값과 처리 상태예요. 중단된 녹음은 모든 축·진단·코칭에서 제외하며, 아래 수치는 점검용으로만 보존해요.</p>
+        <p>음높이·강도·쉼은 각각의 관찰값이며 좋은 말하기의 점수가 아니에요. 휴대폰의 녹음 거리와 자동 음량 조절이 강도에 영향을 줍니다. 보정하지 않은 dB는 실제 음압 수준으로 해석하지 않아요.</p>
+        ${(profile.measurementDetails || []).map(row => `<article><h3>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</h3>
+          <p><strong>${escapeHtml(row.status)}</strong></p>${row.failure ? `<p>${escapeHtml(row.failure)}</p>` : ''}
+          <p>${(row.stages || []).map(stage => `${escapeHtml(stage.label)}: ${escapeHtml(stage.status)}`).join(' · ')}</p>
+          ${row.transcript ? `<p><strong>제시 대본</strong> ${escapeHtml(row.script || '자유 답변')}</p><p><strong>실제 전사 · 음성 인식 오류 가능</strong> ${escapeHtml(row.transcript)}</p>` : ''}
+          ${row.comparison ? `<p>${escapeHtml(row.comparison.summary)}</p>` : ''}
+          <dl>${row.rows.map(metric => `<dt>${escapeHtml(metric.label)}</dt><dd>${escapeHtml(Number(metric.value.toFixed(3)).toLocaleString('ko-KR'))} ${escapeHtml(metric.unit)}${metric.method ? `<br><small>${escapeHtml(metric.method)}</small>` : ''}</dd>`).join('')}</dl>
+          ${row.rows.length ? '' : '<p>이 녹음에는 보존된 수치가 없어요. 이전 실패 기록에는 측정값이 저장되지 않았을 수 있어요.</p>'}</article>`).join('') || '<p>아직 측정 기록이 없어요. 녹음을 분석하면 여기에 결과와 중단 지점을 표시해요.</p>'}
+      </section>
     `;
   }
 
-  function showSpeakingProfile() {
+  let profileTurning = false;
+  const profileTurnSound = new Audio('/audio/slidecard04.mp3');
+  profileTurnSound.preload = 'auto';
+  async function turnProfileCard(from, to, showProfile) {
+    if (profileTurning) return false;
+    profileTurning = true;
+    profileTurnSound.currentTime = 0;
+    profileTurnSound.play().catch(() => {});
+    const frame = (degrees, scale) => ({ transform: `perspective(1400px) rotateY(${degrees}deg) scale(${scale})` });
+    document.body.classList.add('profile-turning');
+    from.inert = true;
+    to.inert = true;
+    try {
+      if (from.animate) await from.animate([frame(0, 1), frame(90, .94)], {duration: 210, easing: 'ease-in', fill: 'forwards'}).finished;
+      from.hidden = true;
+      to.hidden = false;
+      document.body.classList.toggle('profile-open', showProfile);
+      // 90 degrees out + 270 degrees in: one full card revolution in either direction.
+      if (to.animate) await to.animate([frame(-270, .94), frame(-180, .91), frame(-90, .94), frame(0, 1)], {duration: 630, easing: 'ease-out'}).finished;
+    } catch { /* A cancelled animation must never trap navigation. */ }
+    finally {
+      from.getAnimations?.().forEach(animation => animation.cancel());
+      from.hidden = true;
+      to.hidden = false;
+      from.inert = false;
+      to.inert = false;
+      document.body.classList.toggle('profile-open', showProfile);
+      document.body.classList.remove('profile-turning');
+      profileTurning = false;
+    }
+    return true;
+  }
+
+  async function showSpeakingProfile() {
+    if (profileTurning || !profileScreen.hidden) return;
     if(recording || sending) { setStatus('녹음과 분석을 마친 뒤 프로필을 열어 주세요.'); return; }
     if(!speakingProfile) { setStatus('프로필을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.'); return; }
     stopTakePlayback();
@@ -679,9 +727,6 @@
     const count = speakingProfile?.recordingCount || 0;
     const latest = speakingProfile?.updatedAt;
     document.getElementById('profile-window-note').textContent = `${speakingProfile?.basisLabel || '첫 연습 안내'} · ${count}/10건${latest ? ` · 최근 녹음 ${new Date(latest).toLocaleDateString('ko-KR')}` : ''}`;
-    chat.hidden = true;
-    profileScreen.hidden = false;
-    document.body.classList.add('profile-open');
     axesSummary.classList.remove('has-new-axes');
     const axes = window.__speechAxes;
     if (axes) {
@@ -689,14 +734,14 @@
       try { localStorage.setItem(`speechCoachSeenAxes:${userId}`, JSON.stringify(AXIS_ORDER.filter(id=>axes.axes?.[id]?.unlocked))); } catch {}
       fetch('/api/axes/ack',{...fetchOpts,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId})}).catch(()=>{});
     }
+    await turnProfileCard(chat, profileScreen, true);
     document.getElementById('speaking-profile-title').focus({preventScroll:true});
   }
 
-  function closeSpeakingProfile() {
+  async function closeSpeakingProfile() {
+    if (profileTurning || profileScreen.hidden) return;
     stopTakePlayback();
-    profileScreen.hidden = true;
-    chat.hidden = false;
-    document.body.classList.remove('profile-open');
+    await turnProfileCard(profileScreen, chat, false);
     if(profileReturnFocus?.isConnected) profileReturnFocus.focus({preventScroll:true});
   }
 
@@ -774,13 +819,15 @@
             : ""
         }
         ${notes}
+        ${fb.textComparison?.status === 'different' ? `<p class="msg__note">${escapeHtml(fb.textComparison.summary)}</p><ul>${fb.textComparison.edits.slice(0,12).map(edit=>`<li>${escapeHtml(edit.script || '(대본에 없음)')} → ${escapeHtml(edit.transcript || '(전사에서 확인 안 됨)')}</li>`).join('')}</ul>` : ''}
+        ${fb.coachingText ? `<section class="coach-interpretation"><p class="feedback-card__kicker">이번 말하기 코칭</p>${fb.coachingText.split(/\n+/).filter(Boolean).map(line=>`<p>${escapeHtml(line)}</p>`).join('')}</section>` : ''}
         ${
           observed
             ? `<p class="feedback-card__kicker">이번에 관찰한 점</p>${observed}`
             : ""
         }
         ${
-          fb.whyItMatters
+          fb.whyItMatters && !fb.coachingText
             ? `<p class="feedback-card__kicker">이 연습에서 중요한 이유</p><p class="feedback-card__why">${escapeHtml(
                 fb.whyItMatters
               )}</p>`
@@ -791,8 +838,7 @@
             ? `<p class="feedback-card__pronounce">${escapeHtml(fb.pronunciation.text)}</p>`
             : ""
         }
-        <p class="feedback-card__kicker">다음 연습</p>
-        <p class="feedback-card__next">${escapeHtml(fb.nextAction || "다음 연습을 이어가 보세요.")}</p>
+        ${!fb.coachingText ? `<p class="feedback-card__kicker">다음 연습</p><p class="feedback-card__next">${escapeHtml(fb.nextAction || "다음 연습을 이어가 보세요.")}</p>` : ''}
         ${fb.comparison?.previousTakeId ? `<section class="practice-comparison"><p class="feedback-card__kicker">이전 녹음과 이번 녹음</p>
           <p>${escapeHtml(fb.comparison.available ? fb.comparison.changes.join(' ') : '비교에 필요한 근거가 부족해 변화를 판단하지 않았어요.')}</p>
           <p class="msg__actions">
@@ -1180,6 +1226,7 @@
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
+        if (speakingProfile && errBody.measurementDetails) speakingProfile = {...speakingProfile, measurementDetails:errBody.measurementDetails, analysisBlocker:errBody.message};
         throw new Error(errBody.message || "서버에서 음성 분석을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }
       const data = await res.json();
@@ -1294,7 +1341,7 @@
     }
   }
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     if (!e.target.closest('#messages, #speaking-profile-screen')) return;
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
@@ -1311,6 +1358,17 @@
     if (action === "tts") playTts(btn.getAttribute("data-text") || "");
     if (action === "play-full") {
       playTakeSpans(btn.getAttribute("data-take"), [], { full: true });
+    }
+    if (action === "check-etri") {
+      const output = document.getElementById('etri-check-result');
+      if (!output || output.dataset.busy === 'true') return;
+      output.dataset.busy = 'true'; output.textContent = 'ETRI 연결을 확인하고 있어요…';
+      try {
+        const response = await fetch('/api/diagnostics/etri', {...fetchOpts,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        const data = await response.json();
+        output.textContent = data.message || '연결 점검 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+      } catch { output.textContent = '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'; }
+      finally { output.dataset.busy = 'false'; }
     }
     if (action === "open-profile") showSpeakingProfile();
     if (action === "reanalyze") {
@@ -1357,7 +1415,7 @@
         "예시 답변을 소리 내어 읽으면 발음 평가를 받을 수 있어요.",
       strength: "같은 녹음에서 두 단어를 비교할 수 있으면 이 항목을 볼 수 있어요.",
       fluency: "말한 구간이 확인된 녹음이 있으면 이 항목을 볼 수 있어요.",
-      impression: axis?.hint || "목표 발화와 운율 비교는 준비 중이에요.",
+      impression: axis?.hint || "실제 발화의 운율는 준비 중이에요.",
     };
     const evidence = speakingProfile?.radarEvidence?.find(row=>row.id===id);
     const records = (speakingProfile?.records || []).filter(row=>evidence?.takeIds.includes(row.id));

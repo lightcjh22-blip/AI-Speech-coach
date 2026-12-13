@@ -325,76 +325,8 @@ check("restored history titles use recording time, not take id", () => {
   assert.ok(fb.when);
 });
 
-const mockCoach = await generateFeedback({
-  practiceMode: "read",
-  script: "예약 변경",
-  transcript: "예약 변경",
-  observations: {
-    rate: { status: "valid", syllablesPerSec: 5.1 },
-    strength: {
-      status: "valid",
-      words: [
-        { surface: "예약", status: "valid", relativeDb: 4, start: 0.1, end: 0.4 },
-        { surface: "변경", status: "valid", relativeDb: 0.2, start: 0.6, end: 0.9 },
-      ],
-    },
-    fluency: { status: "valid", pauseCount: 1, pauseRatio: 0.2 },
-  },
-  alignment: { mode: "read", matchRate: 1, misses: [] },
-});
-
-check("default coaching does not repeat raw measurement units", () => {
-  assert.equal(containsRawJargon(mockCoach.feedbackText), false);
-  assert.equal(/dB|음절\/초|Hz|F0|일치율/.test(mockCoach.feedbackText), false);
-});
-
-const coachedRead = await generateFeedback({
-  practiceMode: "read",
-  profile: { goal: "핵심 단어를 또렷하게" },
-  script: "예약 변경",
-  transcript: "예약 변경",
-  observations: {
-    strength: {
-      status: "valid",
-      words: [
-        { surface: "예약", status: "valid", relativeDb: -2, start: 0.1, end: 0.4 },
-        { surface: "변경", status: "valid", relativeDb: 3.5, start: 0.6, end: 0.9 },
-      ],
-    },
-  },
-  alignment: { mode: "read", matchRate: 1, misses: [] },
-});
-
-const coachedFree = await generateFeedback({
-  practiceMode: "free",
-  profile: { goal: "차분하고 신뢰감 있게" },
-  question: "지원 동기는?",
-  transcript: "고객 문의를 먼저 정리했습니다.",
-  observations: {
-    strength: {
-      status: "valid",
-      words: [
-        { surface: "고객", status: "valid", relativeDb: -1, start: 0.2, end: 0.6 },
-        { surface: "문의", status: "valid", relativeDb: 4, start: 0.7, end: 1.1 },
-      ],
-    },
-  },
-  alignment: { mode: "free", misses: [] },
-});
-
-check("mock coaching keeps observation, reason, next change, and comparison", () => {
-  const text = coachedRead.feedbackText;
-  assert.match(text, /‘예약’보다 ‘변경’을 더 크게/);
-  assert.match(text, /같은 문장을 다시/);
-  assert.match(text, /다시 들을 때/);
-  assert.equal(/점수|\/5|크게 말해서|강약 때문|목표에 적혀 있지|잘못했다고 보지|목표 정보가 없/.test(text), false);
-  assert.equal(text.includes("핵심 단어를 또렷하게"), false);
-  assert.equal(coachedFree.feedbackText.includes("차분하고 신뢰감 있게"), false);
-  assert.match(coachedFree.feedbackText, /‘문의’를 더 크게/);
-  assert.equal(coachedFree.feedbackText.includes("‘문의’을"), false);
-  assert.equal(/실수했|틀렸|잘못했다고|실수로 보지/.test(coachedFree.feedbackText), false);
-  assert.match(coachedFree.feedbackText, /같은 질문/);
-});
+await assert.rejects(generateFeedback({transcript: '예약 변경', observations: {}}), /unavailable/);
+console.log("ok — missing coach service blocks feedback instead of inventing a mock");
 
 check("chat date and message times stay separate from recording time", () => {
   const sent = "2026-12-11T15:40:00.000Z";
@@ -465,7 +397,7 @@ function baseTake(id, extra = {}) {
       rate: { status: "valid", spokenSyllables: 10, syllablesPerSec: 4 },
       fluency: { status: "valid", pauseCount: 0, pauseRatio: 0, internalPauses: [] },
     },
-    etri: { status: "held", rawScore: null },
+    etri: { status: "valid", rawScore: 3 },
     ...extra,
   };
 }
@@ -503,7 +435,7 @@ check("profile labels 1 and 10 recordings, and drops the oldest at 11", () => {
   assert.equal(elevenProfile.updatedAt, "2026-12-01T00:01:00.000Z");
   assert.equal(elevenProfile.radarEvidence.length, 5);
   assert.equal(elevenProfile.radarEvidence.find(axis=>axis.id==='rate').takeIds.length, 10);
-  assert.equal(elevenProfile.radarEvidence.find(axis=>axis.id==='clarity').takeIds.length, 0);
+  assert.equal(elevenProfile.radarEvidence.find(axis=>axis.id==='clarity').takeIds.length, 10);
   for (const axis of elevenProfile.radarEvidence) {
     assert.ok(axis.takeIds.every(id=>elevenProfile.selectedTakeIds.includes(id)));
     assert.equal(new Set(axis.takeIds).size, axis.takeIds.length);
@@ -565,7 +497,7 @@ check("mixed free answers are not averaged into pronunciation", () => {
   assert.equal(pronunciation.count, 2);
   assert.equal(pronunciation.basis, "대본 읽기 2건 기준");
   assert.equal(profile.items.find((item) => item.id === "vowels").label, "모음 비교");
-  assert.equal(profile.items.find((item) => item.id === "impression").basis, "준비 중");
+  assert.equal(profile.items.find((item) => item.id === "impression").basis, "운율 관찰 0건 기준");
 });
 
 check("profile window does not relock axes opened by older takes", () => {
@@ -581,7 +513,8 @@ check("profile window does not relock axes opened by older takes", () => {
       baseTake(`new${i}`, {
         createdAt: `2026-12-05T01:00:${String(i).padStart(2, "0")}.000Z`,
         observations: {},
-        etri: { status: "held", rawScore: null },
+        practiceMode: "free",
+        etri: { status: "skipped", rawScore: null },
       })
     ),
   ];

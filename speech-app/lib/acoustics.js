@@ -473,7 +473,7 @@ function measureStrength(samples, sampleRate, silence, ctx) {
   const targets =
     ctx.strengthTargets?.length >= 2
       ? ctx.strengthTargets.slice(0, 2)
-      : pickStrengthTargets(ctx.script || ctx.transcript || "");
+      : pickStrengthTargets(ctx.transcript || "");
 
   if (targets.length < 2) {
     return {
@@ -497,7 +497,7 @@ function measureStrength(samples, sampleRate, silence, ctx) {
   const wordsOut = [];
   for (const surface of targets) {
     const span = findWordSpan(ctx.words, surface);
-    if (!span || !(span.end > span.start)) {
+    if (!span || span.approximate || !(span.end > span.start)) {
       wordsOut.push({
         surface,
         status: "held",
