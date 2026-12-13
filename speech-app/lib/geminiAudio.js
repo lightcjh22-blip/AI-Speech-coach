@@ -8,6 +8,14 @@ import {LISTENER_PROMPT} from './impressionPrompts.js';
 import {LISTENER_SCHEMA,validateImpression,eligibleNarration,IMPRESSION_VERSION} from './listenerImpression.js';
 
 const active=new Map();
+// Keep diagnostic codes only: vendor messages can contain request data or credentials.
+export function listenerErrorDiagnostic(error) {
+  const status=Number(error?.status||error?.statusCode);
+  const message=String(error?.message||'');
+  const providerCode=['API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','PERMISSION_DENIED','RESOURCE_EXHAUSTED','NOT_FOUND','INVALID_ARGUMENT','UNAUTHENTICATED'].find(code=>message.includes(code))||null;
+  const diagnosticKind=/api.key.*(?:invalid|not valid)/i.test(message)?'invalid_key':/billing|paid tier/i.test(message)?'billing_required':/model.*(?:not found|not supported|not available)/i.test(message)?'model_unavailable':/schema|response_format/i.test(message)?'schema_rejected':null;
+  return {httpStatus:Number.isInteger(status)&&status>=400&&status<=599?status:null,providerCode,diagnosticKind};
+}
 const directory=()=>path.join(resolveDataDir(),'listener-cache');
 export const geminiEnabled=()=>process.env.GEMINI_AUDIO_ENABLED==='true';
 export const geminiModel=()=>process.env.GEMINI_MODEL?.trim()||'gemini-3.5-flash-lite';
@@ -67,7 +75,7 @@ export async function analyzeListener({userId,wavPath,contentHash,take}, {call=c
         break;
       } catch(e) {
         const transient=[429,500,502,503,504].includes(Number(e.status||e.statusCode));
-        result={...base('failed',controller.signal.aborted?'timeout':e instanceof SyntaxError||e.message==='invalid_listener_response'?'invalid_response':transient?'provider_busy':'provider_error'),elapsedMs:Date.now()-started,attempts:attempt+1};
+        result={...base('failed',controller.signal.aborted?'timeout':e instanceof SyntaxError||e.message==='invalid_listener_response'?'invalid_response':transient?'provider_busy':'provider_error'),...listenerErrorDiagnostic(e),elapsedMs:Date.now()-started,attempts:attempt+1};
         if(!transient||attempt===retries)break;
       } finally {clearTimeout(timer);}
     }

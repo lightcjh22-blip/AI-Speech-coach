@@ -4,12 +4,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {validateImpression,aggregateImpressions,verifiedQuoteSpan} from '../lib/listenerImpression.js';
-import {analyzeListener,callGeminiAudio} from '../lib/geminiAudio.js';
+import {analyzeListener,callGeminiAudio,listenerErrorDiagnostic} from '../lib/geminiAudio.js';
 import {validateSemantics,validateImpressionCoaching,summarizeImpressions} from '../lib/impressionCoaching.js';
 import {requireAnalysisStage} from '../lib/analysisFailure.js';
 import {computeAxes} from '../lib/axes.js';
 
 const fixture=(labels=['친근한'])=>({schemaVersion:'1.0',status:'valid',quality:{speechPresent:true,sufficientEvidence:true,backgroundNoise:'low',audioDistortion:false,limitations:[]},voiceCharacteristics:[{label:'부드러운',observation:'첫 소리가 부드럽게 이어짐'}],speakingStyle:[],keywords:labels.map(label=>({label,category:'interpersonal',salience:'dominant',observation:'첫인사에서 말끝을 가볍게 올려 이어 말함',evidence:[{quote:'안녕하세요',region:'도입부',feature:'말끝을 가볍게 올림'}]})),takeSummary:'첫인사에서 말끝이 부드럽게 이어져 친근하게 들려요.',limitations:[],heldReason:null});
+test('provider diagnostics retain only allowlisted codes, never vendor request text',()=>{
+  assert.deepEqual(listenerErrorDiagnostic({status:400,message:'API_KEY_INVALID api key not valid SECRET'}),{httpStatus:400,providerCode:'API_KEY_INVALID',diagnosticKind:'invalid_key'});
+  assert.equal(JSON.stringify(listenerErrorDiagnostic({message:'private transcript SECRET'})).includes('SECRET'),false);
+});
 const take=(i,labels=['친근한'])=>({id:`take_${i}`,contentHash:`hash_${i}`,createdAt:new Date(1700000000000+i*1000).toISOString(),status:'complete',practiceMode:'read',scriptText:'안녕하세요. 요청을 확인하겠습니다.',listenerImpression:{...validateImpression(fixture(labels)),analyzedAt:'2026-12-14',promptVersion:'1.0'}});
 
 test('strict schema rejects injected fields, weak evidence, diagnoses and malformed held results',()=>{
