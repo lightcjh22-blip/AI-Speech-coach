@@ -15,7 +15,7 @@ export const metadata = {
   },
 };
 
-const ASSET_VERSION = "20261213k";
+const ASSET_VERSION = "20261213m";
 
 export default function RootLayout({ children }) {
   return (

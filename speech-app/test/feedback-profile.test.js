@@ -418,13 +418,13 @@ check("chat date and message times stay separate from recording time", () => {
   assert.ok(app.indexOf("function ensureDateSeparator") < app.indexOf("function appendMessage"));
 });
 
-check("practice card renderer source does not show search provenance", () => {
+check("practice card shows readable source disclosure without internal search diagnostics", () => {
   const app = fs.readFileSync(path.join(ROOT, "public", "app.js"), "utf8");
   assert.equal(app.includes("검색 miss"), false);
   assert.equal(app.includes("사례 ${"), false);
   const promptFn = app.slice(app.indexOf("function practiceGoalHtml"), app.indexOf("function syncJobHiddenFields"));
-  assert.equal(promptFn.includes("searchSource"), false);
-  assert.equal(promptFn.includes("generationSource"), false);
+  assert.equal(promptFn.includes("sourceText"), true);
+  assert.equal(promptFn.includes("예시 출처"), true);
   assert.equal(promptFn.includes("이번 연습"), true);
   assert.equal(promptFn.includes("예시 음성 듣기"), true);
   assert.equal(promptFn.includes("참고 발화 듣기"), false);
@@ -499,6 +499,15 @@ check("profile labels 1 and 10 recordings, and drops the oldest at 11", () => {
   assert.equal(elevenProfile.basisLabel, "최근 녹음 10건 기준");
   assert.equal(elevenProfile.selectedTakeIds.includes("t0"), false);
   assert.equal(elevenProfile.selectedTakeIds.includes("t10"), true);
+  assert.deepEqual(elevenProfile.records.map(t=>t.id), elevenProfile.selectedTakeIds);
+  assert.equal(elevenProfile.updatedAt, "2026-12-01T00:01:00.000Z");
+  assert.equal(elevenProfile.radarEvidence.length, 5);
+  assert.equal(elevenProfile.radarEvidence.find(axis=>axis.id==='rate').takeIds.length, 10);
+  assert.equal(elevenProfile.radarEvidence.find(axis=>axis.id==='clarity').takeIds.length, 0);
+  for (const axis of elevenProfile.radarEvidence) {
+    assert.ok(axis.takeIds.every(id=>elevenProfile.selectedTakeIds.includes(id)));
+    assert.equal(new Set(axis.takeIds).size, axis.takeIds.length);
+  }
 });
 
 check("profile uses more than the five restored history cards", () => {

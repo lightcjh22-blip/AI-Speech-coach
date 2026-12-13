@@ -188,15 +188,16 @@
       <header class="chat-header">
         <div class="chat-header__brand-wrap">
           <p id="profile-summary" class="chat-header__meta"></p>
-          <p id="axes-summary" class="chat-header__axes">분석 가능한 항목 0개 / 5개</p>
-          <p id="mode-badge" class="chat-header__mode" hidden></p>
+          <button type="button" id="axes-summary" class="chat-header__axes" aria-label="분석 가능한 항목 확인하기">분석 가능한 항목 0개 / 5개</button>
         </div>
         <div class="chat-header__actions">
           <button type="button" id="btn-speaking-profile" class="btn btn--ghost btn--profile" aria-label="내 말하기 프로필 열기" title="내 말하기 프로필">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M4 21v-2a8 8 0 0 1 16 0v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             <span>프로필</span>
           </button>
-          <button type="button" id="btn-reset" class="btn btn--ghost" title="상황 다시 선택">상황</button>
+          <button type="button" id="btn-reset" class="btn btn--ghost btn--reset" aria-label="연습 설정으로 돌아가기" title="연습 설정으로 돌아가기">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
       </header>
 
@@ -231,10 +232,6 @@
 
           <button type="button" id="btn-send" class="btn btn--primary" disabled>보내기</button>
         </div>
-        <p class="composer__hint">
-          마이크는 HTTPS 또는 localhost에서만 동작합니다. 보내면 녹음이 분석용으로
-          서버에 저장되며, 설정에 따라 외부 STT로 전송될 수 있습니다.
-        </p>
       </footer>
     </section>
 

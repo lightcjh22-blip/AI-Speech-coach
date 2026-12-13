@@ -21,6 +21,20 @@
   const axisList = document.getElementById("axis-list");
   const btnSpeakingProfile = document.getElementById("btn-speaking-profile");
   const radarSvg = document.getElementById("radar-svg");
+  const profileScreen = document.createElement('section');
+  profileScreen.id = 'speaking-profile-screen';
+  profileScreen.className = 'screen screen--profile';
+  profileScreen.hidden = true;
+  profileScreen.setAttribute('aria-labelledby','speaking-profile-title');
+  profileScreen.innerHTML = `<header class="profile-page-header"><button type="button" id="btn-profile-back" class="btn" aria-label="코치 대화로 돌아가기">← 대화로</button><span>말결 · 내 말하기</span></header>
+    <div class="profile-page-scroll"><div class="profile-page-intro"><p class="profile-eyebrow">나의 말하기 기록</p><h1 id="speaking-profile-title" tabindex="-1">내 말하기 프로필</h1><p id="profile-window-note"></p></div>
+    <section class="profile-chart-card" aria-labelledby="profile-chart-title"><h2 id="profile-chart-title">다섯 항목의 관찰 근거</h2><p class="profile-chart-note">최근 녹음 중 분석 근거가 있는 건수를 보여줘요. 실력 점수나 순위가 아니에요.</p><div id="profile-radar-slot"></div><p id="profile-axis-detail" class="profile-axis-detail" aria-live="polite">항목을 누르면 관찰 기준과 근거를 볼 수 있어요.</p></section>
+    <div id="profile-content"></div></div>
+    <footer class="profile-audio-bar"><span id="profile-audio-status" role="status">근거 녹음을 선택하면 여기서 들을 수 있어요.</span><button type="button" class="btn" data-action="stop-audio">재생 중지</button></footer>`;
+  chat.after(profileScreen);
+  profileScreen.querySelector('#profile-radar-slot').appendChild(document.getElementById('radar-panel'));
+  const profileContent = profileScreen.querySelector('#profile-content');
+  let profileReturnFocus = null;
 
   const USER_KEY = "speechCoachUserId";
   const AXIS_ORDER = ["rate", "clarity", "strength", "fluency", "impression"];
@@ -45,6 +59,7 @@
 
   function setStatus(text, isRecording = false) {
     recStatus.textContent = text;
+    if (!profileScreen.hidden) document.getElementById('profile-audio-status').textContent = text;
     recStatus.classList.toggle("is-recording", isRecording);
   }
 
@@ -189,6 +204,7 @@
     window.__speechAxes = axes;
     axesSummary.textContent =
       axes.label || `분석 가능한 항목 ${axes.unlockedCount || 0}개 / 5개`;
+    axesSummary.setAttribute('aria-label', `${axesSummary.textContent}, 프로필 열기`);
     axisList.innerHTML = "";
     for (const id of AXIS_ORDER) {
       const a = axes.axes?.[id];
@@ -205,33 +221,25 @@
       axisList.appendChild(li);
     }
     drawRadar(axes);
-    if (axes.newlyUnlocked?.length) {
-      appendMessage(
-        "ai",
-        `<p>새 축이 열렸습니다: ${axes.newlyUnlocked
-          .map((id) => escapeHtml(axes.axes[id]?.label || id))
-          .join(", ")}</p>`,
-        "프로필 · 축 해금"
-      );
-      fetch("/api/axes/ack", {
-        ...fetchOpts,
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId }),
-      }).catch(() => {});
-    }
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem(`speechCoachSeenAxes:${userId}`) || '[]'); } catch {}
+    if (!Array.isArray(seen)) seen = [];
+    const unseen = AXIS_ORDER.some(id => axes.axes?.[id]?.unlocked && !seen.includes(id));
+    axesSummary.classList.toggle('has-new-axes', unseen && profileScreen.hidden);
+    axesSummary.title = unseen ? '새로 분석 가능한 항목이 있어요. 프로필에서 확인하세요.' : '내 말하기 프로필 열기';
   }
 
   function drawRadar(axes) {
     if (!radarSvg) return;
-    const cx = 60;
-    const cy = 60;
-    const r = 42;
+    const cx = 160;
+    const cy = 125;
+    const r = 78;
+    radarSvg.setAttribute('viewBox','0 0 320 260');
     const n = AXIS_ORDER.length;
     const pts = AXIS_ORDER.map((id, i) => {
       const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-      const unlocked = axes.axes?.[id]?.unlocked;
-      const rr = unlocked ? r : r * 0.25;
+      const row = speakingProfile?.radarEvidence?.find(row=>row.id===id);
+      const rr = r * Math.min(10, row?.takeIds?.length || 0) / 10;
       return [cx + rr * Math.cos(ang), cy + rr * Math.sin(ang)];
     });
     const grid = AXIS_ORDER.map((_, i) => {
@@ -239,12 +247,16 @@
       return `M ${cx} ${cy} L ${cx + r * Math.cos(ang)} ${cy + r * Math.sin(ang)}`;
     }).join(" ");
     const poly = pts.map((p) => p.join(",")).join(" ");
-    radarSvg.innerHTML = `
-      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(180,220,200,0.2)" />
-      <circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="none" stroke="rgba(180,220,200,0.12)" />
-      <path d="${grid}" stroke="rgba(180,220,200,0.15)" fill="none" />
-      <polygon points="${poly}" fill="rgba(232,197,71,0.25)" stroke="#e8c547" stroke-width="1.5" />
-    `;
+    const labels = AXIS_ORDER.map((id,i)=>{
+      const angle=-Math.PI/2+i*2*Math.PI/n;
+      const row=speakingProfile?.radarEvidence?.find(row=>row.id===id);
+      const x=cx+(r+26)*Math.cos(angle),y=cy+(r+26)*Math.sin(angle);
+      return `<text x="${x}" y="${y}" text-anchor="middle" fill="#203c34" font-size="11">${escapeHtml(row?.label || axes.axes?.[id]?.label || id)}<tspan x="${x}" dy="15">${row?.takeIds?.length || 0}건</tspan></text>`;
+    }).join('');
+    radarSvg.innerHTML = `<title>최근 최대 10건의 항목별 관찰 근거 수, 실력 점수 아님</title>
+      ${[0.25,0.5,0.75,1].map(scale=>`<circle cx="${cx}" cy="${cy}" r="${r*scale}" fill="none" stroke="rgba(32,60,52,.18)"/>`).join('')}
+      <path d="${grid}" stroke="rgba(32,60,52,.2)" fill="none" />
+      <polygon points="${poly}" fill="rgba(32,60,52,.18)" stroke="#203c34" stroke-width="2" />${labels}`;
   }
 
   function highlightScriptHtml(text, goal) {
@@ -475,14 +487,14 @@
   }
 
   function resetToOnboarding() {
+    if (recording || pendingBlob || sending) { setStatus('준비 중인 녹음과 분석을 마친 뒤 설정을 변경해 주세요.'); return; }
     stopRecording(true);
+    stopTakePlayback();
     clearPending();
     chat.hidden = true;
     onboarding.hidden = false;
     setStatus("");
-    fetch("/api/session/reset", { ...fetchOpts, method: "POST" }).catch(() => {});
-    localStorage.removeItem(USER_KEY);
-    userId = "";
+    // Navigation back to settings must retain the session and its accumulated recordings.
   }
 
   function pickMimeType() {
@@ -630,7 +642,7 @@
       .join("");
     return `
       <section class="feedback-card speaking-profile">
-        <p class="feedback-card__title">내 말하기 프로필</p>
+        <h2 class="feedback-card__title">최근 녹음 진단</h2>
         <p class="msg__note">${escapeHtml(profile.scopeNote || "")}</p>
         <p class="feedback-card__kicker">${escapeHtml(profile.basisLabel || "")}</p>
         ${profile.maintain ? `<p class="feedback-card__kicker">유지하면 좋은 점</p><p>${escapeHtml(profile.maintain)}</p>` : ''}
@@ -645,12 +657,39 @@
         <p class="feedback-card__kicker">다음 연습</p>
         <p class="feedback-card__next">${escapeHtml(nextAction)}</p>
         <ul class="profile-items">${items}</ul>
+        <details class="profile-history"><summary>프로필에 반영된 녹음 ${profile.recordingCount || 0}건</summary>
+          <p>최근 유효 녹음 최대 10건을 사용해요. 실패·모의 분석·중복 파일은 제외하고, 새 녹음이 들어오면 갱신해요.</p>
+          <ol>${(profile.records || []).map(row=>`<li><p>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</p><p>${escapeHtml(row.question || '말하기 연습')}</p>${row.hasAudio ? `<button class="btn" type="button" data-action="play-full" data-take="${escapeHtml(row.id)}">녹음 듣기</button>` : '<span>녹음 원본 없음</span>'}</li>`).join('') || '<li>첫 녹음을 마치면 여기에 기록이 표시돼요.</li>'}</ol></details>
       </section>
     `;
   }
 
   function showSpeakingProfile() {
-    appendMessage("ai", renderSpeakingProfile(speakingProfile), "내 말하기 프로필");
+    if(recording || sending) { setStatus('녹음과 분석을 마친 뒤 프로필을 열어 주세요.'); return; }
+    profileReturnFocus = document.activeElement;
+    profileContent.innerHTML = renderSpeakingProfile(speakingProfile);
+    const count = speakingProfile?.recordingCount || 0;
+    const latest = speakingProfile?.updatedAt;
+    document.getElementById('profile-window-note').textContent = `${speakingProfile?.basisLabel || '첫 연습 안내'} · ${count}/10건${latest ? ` · 최근 녹음 ${new Date(latest).toLocaleDateString('ko-KR')}` : ''}`;
+    chat.hidden = true;
+    profileScreen.hidden = false;
+    document.body.classList.add('profile-open');
+    axesSummary.classList.remove('has-new-axes');
+    const axes = window.__speechAxes;
+    if (axes) {
+      drawRadar(axes);
+      try { localStorage.setItem(`speechCoachSeenAxes:${userId}`, JSON.stringify(AXIS_ORDER.filter(id=>axes.axes?.[id]?.unlocked))); } catch {}
+      fetch('/api/axes/ack',{...fetchOpts,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId})}).catch(()=>{});
+    }
+    document.getElementById('speaking-profile-title').focus({preventScroll:true});
+  }
+
+  function closeSpeakingProfile() {
+    stopTakePlayback();
+    profileScreen.hidden = true;
+    chat.hidden = false;
+    document.body.classList.remove('profile-open');
+    if(profileReturnFocus?.isConnected) profileReturnFocus.focus({preventScroll:true});
   }
 
   async function startRecommendation(recommendationId) {
@@ -663,6 +702,7 @@
       if (recording || pendingBlob || sending) return;
       currentScript = data.script;
       frozenScript = data.script;
+      if (!profileScreen.hidden) closeSpeakingProfile();
       appendMessage('ai', scriptPromptHtml(data.script, data.prompt), 'AI 코치 · 추천 연습');
     } catch { setStatus('추천 연습을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'); }
   }
@@ -994,6 +1034,7 @@
     pauseOtherAudio(null);
     const generation = playGeneration;
     const url = takeAudioUrl(takeId);
+    setStatus('근거 녹음을 불러오는 중…');
     if (!url) {
       setStatus("이 회차의 녹음 파일이 남아 있지 않아 다시 들을 수 없어요.");
       return;
@@ -1251,7 +1292,8 @@
     }
   }
 
-  messagesEl.addEventListener("click", (e) => {
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest('#messages, #speaking-profile-screen')) return;
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const action = btn.getAttribute("data-action");
@@ -1315,7 +1357,10 @@
       fluency: "말한 구간이 확인된 녹음이 있으면 이 항목을 볼 수 있어요.",
       impression: axis?.hint || "목표 발화와 운율 비교는 준비 중이에요.",
     };
-    appendMessage("ai", `<p>${escapeHtml(hints[id] || "")}</p>`, "연습 항목");
+    const evidence = speakingProfile?.radarEvidence?.find(row=>row.id===id);
+    const records = (speakingProfile?.records || []).filter(row=>evidence?.takeIds.includes(row.id));
+    document.getElementById('profile-axis-detail').innerHTML = `<strong>${escapeHtml(axis?.label || id)}</strong><br>${escapeHtml(hints[id] || '')}<br>최근 프로필에서 확인한 근거 ${records.length}건
+      ${records.map(row=>row.hasAudio ? `<button type="button" class="btn" data-action="play-full" data-take="${escapeHtml(row.id)}">${escapeHtml(new Date(row.createdAt).toLocaleDateString('ko-KR'))} 녹음 듣기</button>` : '').join('')}`;
   });
 
   profileForm.addEventListener("submit", (e) => {
@@ -1367,6 +1412,9 @@
 
   btnReset.addEventListener("click", resetToOnboarding);
   btnSpeakingProfile?.addEventListener("click", showSpeakingProfile);
+  axesSummary.addEventListener('click', showSpeakingProfile);
+  document.getElementById('btn-profile-back').addEventListener('click', closeSpeakingProfile);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape' && !profileScreen.hidden) closeSpeakingProfile();});
   btnRecord.addEventListener("click", () => {
     if (recording) stopRecording(false);
     else startRecording();

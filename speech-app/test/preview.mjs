@@ -35,4 +35,4 @@ http.createServer(async(req,res)=>{
   }
   if(url.pathname==='/opening.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end('');return;}
   app(req,res);
-}).listen(8788,'127.0.0.1',()=>console.log('Fixture preview: http://127.0.0.1:8788/preview/B'));
+}).listen(Number(process.env.PREVIEW_PORT || 8788),'127.0.0.1',()=>console.log(`Fixture preview: http://127.0.0.1:${process.env.PREVIEW_PORT || 8788}/preview/B`));
