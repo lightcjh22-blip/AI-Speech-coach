@@ -1079,6 +1079,7 @@ body.profile-open .atmosphere::after { display: none; }
   background: #0c1714; color: #203c34; overflow: hidden;
 }
 .welcome[hidden] { display: none; }
+.welcome:focus { outline: none; }
 .welcome__light {
   position: absolute; z-index: -1; left: 50%; top: 50%;
   width: 300vmax; height: 300vmax; border-radius: 50%;

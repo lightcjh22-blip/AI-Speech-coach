@@ -11,6 +11,7 @@
   welcome.id = 'welcome';
   welcome.className = 'welcome';
   welcome.hidden = true;
+  welcome.tabIndex = -1;
   welcome.setAttribute('aria-label', 'AI 코치와 첫 인사');
   welcome.innerHTML = `<div class="welcome__light" aria-hidden="true"></div>
     <div class="welcome__content">
@@ -43,7 +44,7 @@
     welcome.hidden = false;
     document.body.classList.add('welcome-open');
     requestAnimationFrame(() => requestAnimationFrame(() => welcome.classList.add('is-lit')));
-    tap.focus({preventScroll:true});
+    welcome.focus({preventScroll:true});
     return true;
   }
   window.SpeechWelcome = { start };
