@@ -2,7 +2,7 @@
 
 개발 대화가 바뀌어도 같은 기준으로 작업하기 위한 문서 모음이다. 현재 상태의 코드 기준은 [61da3e2](https://github.com/lightcjh22-blip/AI-Speech-coach/commit/61da3e2c0db25434fd6b6b6b4ab7cf293b49c724)이다. 브랜치의 새 변경 사항을 먼저 확인한다.
 
-**Gemini 개발을 이어받을 때** [작업 현황](TASKS.md) → [28개 항목 통합 지시서](GEMINI_INTEGRATION.md) → [모델별 프롬프트](PROMPTS.md) 순으로 읽는다. 기준 시점에 Gemini는 설계 단계다.
+**Gemini 개발을 이어받을 때** [실제 구현·검증 기록](GEMINI_IMPLEMENTATION.md) → [작업 현황](TASKS.md) → [28개 항목 통합 지시서](GEMINI_INTEGRATION.md) → [모델별 프롬프트](PROMPTS.md) 순으로 읽는다. 위 기준 커밋의 기획과 2026-12-14 구현·실제 API 검증 기록을 구분한다.
 
 | 문서 | 확인할 질문 |
 |---|---|

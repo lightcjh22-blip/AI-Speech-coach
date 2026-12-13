@@ -1,5 +1,13 @@
 # 변경 기록
 
+## 2026-12-14 · Gemini 활성화 및 실제 연결 검증
+
+- 사용자 승인 후 Railway testing에서 Gemini 활성화. `2211cb5` 배포 성공 및 별도 합성 음성 실제 전체 평가 HTTP 200 확인: ElevenLabs, Praat, Gemini, GPT, 5축 근거, 인상 프로필·소감·이력 복원. 시험용 회차 삭제. 사람 음성 청취 정확도는 미검증.
+- Gemini 중첩 배열 스키마 복잡도 400 거절 해결, 서버의 출력 제한 검증 유지. GPT 통합 코칭 필수 형식·선택 가능한 과제 ID를 Structured Outputs로 지정.
+- 대본 의미 분석의 원문 위치 보정은 유일한 정확 일치에만 적용. 실제 의미 분석 held 원인 진단은 별도 진행.
+- 브라우저 390×844에서 온보딩과 빈 인상 프로필·스크롤 확인. Android 물리 기기 및 실제 사람의 재녹음 비교 검수는 남음.
+- 상세 설정·파이프라인·검증 한계: [구현 기록](GEMINI_IMPLEMENTATION.md).
+
 ## 2026-12-14 · Gemini 독립 청취 및 통합 코칭 구현
 
 - `speech-app/lib/geminiAudio.js`, `listenerImpression.js`, `impressionCoaching.js`, `impressionPrompts.js` 추가. 실제 WAV 직접 입력, 서버 검증·정규화·집계·캐시와 GPT 의미 분석·종합 소감 연결.
