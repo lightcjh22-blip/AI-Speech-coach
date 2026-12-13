@@ -134,7 +134,11 @@
           </div>
           <div class="onboarding-step" data-onboarding-step="4" hidden>
             <h2 class="onboarding-step__title" tabindex="-1">나에게 맞는 연습을 준비해요</h2>
-            <label class="field">
+            <label class="field" for="display-name">
+                  <span class="field__label">이름 또는 닉네임</span>
+                  <input id="display-name" name="displayName" type="text" maxlength="24" autocomplete="nickname" placeholder="불리고 싶은 이름" />
+                </label>
+                <label class="field">
               <span class="field__label">목표 인상 (선택)</span>
               <input id="goal" name="goal" type="text" maxlength="80" placeholder="예: 차분하고 신뢰감 있게" />
             </label>
@@ -237,6 +241,7 @@
 
     <script src="./app.js?v=20261212e" defer></script>
     <script src="./onboarding-steps.js?v=20261212e" defer></script>
+    <script src="./welcome.js?v=20261213q" defer></script>
     <script src="./opening.js?v=20261212e" defer></script>
   </body>
 </html>

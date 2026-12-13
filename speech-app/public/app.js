@@ -428,6 +428,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          displayName: profile.displayName || "",
           age: profile.age,
           job: profile.jobTitle || profile.job,
           jobId: profile.jobId,
@@ -448,6 +449,8 @@
         throw new Error(`session ${res.status}: ${detail}`);
       }
       const data = await res.json();
+      profile = { ...profile, ...data.profile };
+      if (profile.displayName) { try { localStorage.setItem("speechCoachDisplayName", profile.displayName); } catch {} }
       userId = data.userId;
       localStorage.setItem(USER_KEY, userId);
       currentScript = data.script;
@@ -671,6 +674,7 @@
     stopTakePlayback();
     profileReturnFocus = document.activeElement;
     document.getElementById('profile-axis-detail').textContent = '항목을 누르면 관찰 기준과 근거를 볼 수 있어요. 열린 항목은 누적 기록 기준이며, 차트는 최근 최대 10건의 근거 수예요.';
+    document.getElementById("speaking-profile-title").textContent = profile?.displayName ? `${profile.displayName} 님의 말하기 프로필` : "내 말하기 프로필";
     profileContent.innerHTML = renderSpeakingProfile(speakingProfile);
     const count = speakingProfile?.recordingCount || 0;
     const latest = speakingProfile?.updatedAt;
@@ -1390,6 +1394,7 @@
     }
     const accessCode = document.getElementById("access-code")?.value?.trim() || "";
     profile = {
+      displayName: document.getElementById("display-name")?.value.trim().slice(0,24) || "",
       age,
       job: jobTitle,
       jobId: jobId || "custom",

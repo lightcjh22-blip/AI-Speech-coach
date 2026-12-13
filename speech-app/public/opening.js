@@ -131,6 +131,7 @@
   }
 
   function focusOnboarding() {
+    if (window.SpeechWelcome?.start()) return;
     if (window.SpeechOnboarding && typeof window.SpeechOnboarding.focusCurrentStep === "function") {
       window.SpeechOnboarding.focusCurrentStep();
       return;
@@ -169,6 +170,7 @@
       opening.setAttribute("aria-hidden", "true");
       setInert(false);
       focusOnboarding();
+      document.dispatchEvent(new Event("speech-opening-finished"));
     }, OPENING_TIMING.fadeMs);
   }
 
@@ -176,6 +178,7 @@
     opening.hidden = true;
     opening.setAttribute("aria-hidden", "true");
     setInert(false);
+    document.dispatchEvent(new Event("speech-opening-finished"));
   }
 
   if (!forceOpening && seen) {

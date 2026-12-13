@@ -196,7 +196,11 @@ export default function HomePage() {
             </div>
             <div className="onboarding-step" data-onboarding-step="4" hidden>
               <h2 className="onboarding-step__title" tabIndex={-1}>나에게 맞는 연습을 준비해요</h2>
-              <label className="field">
+              <label className="field" htmlFor="display-name">
+                  <span className="field__label">이름 또는 닉네임</span>
+                  <input id="display-name" name="displayName" type="text" maxLength="24" autoComplete="nickname" placeholder="불리고 싶은 이름" />
+                </label>
+                <label className="field">
                 <span className="field__label">목표 인상 (선택)</span>
                 <input
                   id="goal"

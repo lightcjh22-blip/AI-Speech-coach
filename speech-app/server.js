@@ -5,6 +5,7 @@
  */
 
 import express from "express";
+import { normalizeDisplayName } from "./lib/displayName.js";
 import { AnalysisError, analysisFailure, requireAnalysisStage, storedAnalysisFailure } from "./lib/analysisFailure.js";
 import multer from "multer";
 import { mountCorpusImport } from './lib/corpusImport.js';
@@ -76,7 +77,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261213p";
+const ASSET_VERSION = "20261213q";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -510,7 +511,9 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
 
     // Session cookie owns userId — ignore client-supplied body.userId
     const userId = ensureSession(req, res);
+    const existingUser = await getUser(userId);
     const profile = {
+      displayName: normalizeDisplayName(body.displayName) || existingUser?.profile?.displayName || "",
       age,
       job: jobs.jobTitle,
       jobId: jobs.jobId,

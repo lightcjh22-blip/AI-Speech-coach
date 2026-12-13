@@ -15,7 +15,7 @@ export const metadata = {
   },
 };
 
-const ASSET_VERSION = "20261213p";
+const ASSET_VERSION = "20261213q";
 
 export default function RootLayout({ children }) {
   return (
@@ -42,6 +42,7 @@ export default function RootLayout({ children }) {
         {children}
         <Script src={`/app.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
         <Script src={`/onboarding-steps.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
+        <Script src={`/welcome.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
         <Script src={`/opening.js?v=${ASSET_VERSION}`} strategy="afterInteractive" />
       </body>
     </html>
