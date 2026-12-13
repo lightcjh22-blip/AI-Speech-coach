@@ -37,7 +37,7 @@ export async function callGeminiAudio(bytes,{signal}={}) {
   const client=new GoogleGenAI({apiKey:process.env.GEMINI_API_KEY, httpOptions:{timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000)}});
   const result=await client.interactions.create({
     model:geminiModel(),store:false,
-    system_instruction:LISTENER_PROMPT,
+    system_instruction:LISTENER_PROMPT+'\n청취 판정 보충: quality.sufficientEvidence는 말하기 실력이 아니라 들리는 음성 근거의 충분성입니다. 더듬음, 머뭇거림, 일정한 템포, 단조로움, 작은 표현 변화, 틀린 대사 자체는 held 사유가 아닙니다. 이런 발화도 실제로 들리는 특징을 관찰하세요. 약한 생활 소음이나 휴대폰 음질만으로 보류하지 말고, 음성을 판단하기 어렵게 가릴 때만 보류하세요. 별도 대본·전사·목표를 받지 않는 독립 청취이므로 그 정보가 없다는 이유로 보류하지 마세요. 한 특징이라도 근거가 충분하면 valid로 반환하고 다른 특징은 limitations로 제한하세요. valid이면 heldReason은 null, keywords는 근거 있는 항목만 제공합니다. 실제 무음·심한 왜곡·음성 근거 부족은 여전히 held이며 성공으로 바꾸지 않습니다.',
     input:[{type:'audio',data:bytes.toString('base64'),mime_type:'audio/wav'}],
     response_format:{type:'text',mime_type:'application/json',schema:LISTENER_SCHEMA},
   },{signal,timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000),maxRetries:0});
@@ -54,7 +54,9 @@ export async function analyzeListener({userId,wavPath,contentHash,take}, {call=c
   const job=(async()=>{
     const file=path.join(directory(),owner,`${key}.json`);
     const cached=await read(file);
-    if(cached?.status==='valid'||cached?.status==='held')return {...cached,reused:true};
+    if(cached?.status==='valid')return {...cached,reused:true};
+    // A model-held response can be reconsidered on an explicit resend. History
+    // reads never call this function, and in-flight resends still coalesce.
     // Interrupted requests are never retried on history reads; new explicit sends may retry.
     const bytes=await fs.readFile(wavPath);
     if(bytes.length>12*1024*1024 || bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')return base('held','unsupported_audio');

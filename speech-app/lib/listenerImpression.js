@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { LISTENER_PROMPT } from './impressionPrompts.js';
 import { storedAnalysisFailure } from './analysisFailure.js';
 
-export const IMPRESSION_VERSION = '1.0';
+export const IMPRESSION_VERSION = '1.1';
 const categories = ['voice','delivery','emotional','interpersonal'];
 const labels = [...new Set([...LISTENER_PROMPT.matchAll(/\*\*[^*]+\*\* ([^\n]+)/g)].flatMap(m => m[1].split(',').map(s => s.trim())))];
 const aliases = {'친근감 있는':'친근한','활기가 느껴지는':'활기찬','믿음이 가는':'신뢰감 있는'};
@@ -24,7 +24,9 @@ export function validateImpression(x) {
   if(!object(q,['speechPresent','sufficientEvidence','backgroundNoise','audioDistortion','limitations']) || typeof q.speechPresent!=='boolean' || typeof q.sufficientEvidence!=='boolean' || typeof q.audioDistortion!=='boolean' || !['low','medium','high'].includes(q.backgroundNoise) || !strings(q.limitations) || !strings(x.limitations)) fail();
   for(const key of ['voiceCharacteristics','speakingStyle']) if(!Array.isArray(x[key]) || x[key].length>12 || x[key].some(v=>!object(v,['label','observation']) || !str(v.label,50) || !str(v.observation))) fail();
   if(!Array.isArray(x.keywords) || x.keywords.length>24 || !str(x.takeSummary,1200)) fail();
-  if(forbidden.test(JSON.stringify(x))) fail();
+  // Spoken quotations are data, not the model's diagnostic claims. A valid
+  // interview quote such as '매출을 10% 높였습니다' must not invalidate listening.
+  if(forbidden.test(JSON.stringify(x,(key,value)=>key==='quote'?undefined:value))) fail();
   if(x.status==='held') { if(!str(x.heldReason) || x.keywords.length) fail(); return x; }
   if(!q.speechPresent || !q.sufficientEvidence || q.audioDistortion || q.backgroundNoise==='high' || x.heldReason!==null || !x.keywords.length) fail();
   for(const k of x.keywords) {

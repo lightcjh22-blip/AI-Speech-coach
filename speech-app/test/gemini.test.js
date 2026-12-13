@@ -6,7 +6,7 @@ import path from 'node:path';
 import {validateImpression,aggregateImpressions,verifiedQuoteSpan} from '../lib/listenerImpression.js';
 import {analyzeListener,callGeminiAudio,listenerErrorDiagnostic} from '../lib/geminiAudio.js';
 import {validateSemantics,validateImpressionCoaching,summarizeImpressions,groundSemanticOffsets,semanticRequest,resolveSemanticBoundaries} from '../lib/impressionCoaching.js';
-import {requireAnalysisStage} from '../lib/analysisFailure.js';
+import {requireAnalysisStage,analysisFailure,storedAnalysisFailure} from '../lib/analysisFailure.js';
 import {computeAxes} from '../lib/axes.js';
 import {coachResponseFormat} from '../lib/coach.js';
 import {applyRecommendation} from '../lib/personalizedPractice.js';
@@ -19,8 +19,16 @@ test('provider diagnostics retain only allowlisted codes, never vendor request t
 });
 test('operational diagnostics aggregate failure codes without private content',()=>{
   const now=Date.now(),record={createdAt:new Date(now-1000).toISOString(),pipelineError:{code:'gemini'},listenerImpression:{status:'failed',reasonCode:'timeout',heldReason:'SECRET',elapsedMs:20000}};
-  assert.deepEqual(summarizeListenerFailures([record,record,{...record,createdAt:'2001-01-01'}],now),[{status:'failed',reason:'timeout',httpStatus:null,count:2}]);
+  assert.deepEqual(summarizeListenerFailures([record,record,{...record,createdAt:'2001-01-01'}],now),[{status:'failed',reason:'timeout',httpStatus:null,quality:null,heldReasonCategory:null,count:2}]);
   assert.equal(JSON.stringify(safeListenerDiagnostic({...record.listenerImpression,reasonCode:'SECRET'})).includes('SECRET'),false);
+});
+test('failed listener reasons remain distinct on fresh responses and restored history',()=>{
+  for(const [reason,pattern] of [['timeout',/제한 시간/],['invalid_response',/응답 검증/],['daily_limit',/오전 9시/],['audio_quality',/신호 품질/]]){
+    const listenerImpression={status:reason==='audio_quality'?'held':'failed',reasonCode:reason,heldReason:'PRIVATE'};
+    const failure=analysisFailure('gemini',listenerImpression);
+    assert.match(failure.message,pattern);assert.doesNotMatch(failure.message,/PRIVATE/);
+    assert.deepEqual(storedAnalysisFailure({listenerRequired:true,listenerImpression}),failure);
+  }
 });
 test('live impression coaching requires a nested response and available exercise IDs',()=>{
   const format=coachResponseFormat({currentImpression:{status:'valid'},practiceMode:'read'});
@@ -34,6 +42,11 @@ const take=(i,labels=['친근한'])=>({id:`take_${i}`,contentHash:`hash_${i}`,cr
 test('strict schema rejects injected fields, weak evidence, diagnoses and malformed held results',()=>{
   assert.equal(validateImpression(fixture()).status,'valid');
   for(const patch of [{confidence:90},{quality:{...fixture().quality,speechPresent:false}},{keywords:[{...fixture().keywords[0],evidence:[]}]},{status:'held',heldReason:null},{takeSummary:'성격이 소극적입니다.'}])assert.throws(()=>validateImpression({...fixture(),...patch}));
+});
+test('quoted interview percentages are not treated as fabricated voice scores',()=>{
+  const value=fixture();value.keywords[0].evidence[0].quote='매출을 10% 높이겠습니다.';
+  assert.equal(validateImpression(value).status,'valid');
+  value.keywords[0].observation='명료도 90점입니다.';assert.throws(()=>validateImpression(value));
 });
 test('denominators filter before last 10; 80/60/40; alias dedupe; independent from axes',()=>{
   const takes=Array.from({length:10},(_,i)=>take(i,[...(i<8?['친근한','친근감 있는']:[]),...(i<6?['차분한']:[]),...(i>=6?['활기찬']:[])]));
@@ -104,6 +117,12 @@ test('direct WAV, concurrent requests coalesce, owner isolation, persistent reus
   await analyzeListener({...args,userId:'two'},{call});assert.equal(calls,2);
   process.env.GEMINI_AUDIO_ENABLED='false';assert.equal((await analyzeListener(args,{call})).status,'disabled');assert.equal(calls,2);
   process.env.GEMINI_AUDIO_ENABLED='true';assert.equal((await analyzeListener({...args,contentHash:'bad'},{call:async()=>({text:'not json'})})).status,'failed');
+  const held={...fixture(),status:'held',quality:{...fixture().quality,sufficientEvidence:false},keywords:[],heldReason:'청취 근거가 부족합니다.'};
+  let heldCalls=0;const retryCall=async()=>({text:JSON.stringify(++heldCalls===1?held:fixture())});
+  const heldArgs={...args,contentHash:'model-held'};
+  const firstHeld=await analyzeListener(heldArgs,{call:retryCall});assert.equal(firstHeld.status,'held');assert.throws(()=>requireAnalysisStage('gemini',firstHeld));
+  assert.equal((await analyzeListener(heldArgs,{call:retryCall})).status,'valid');assert.equal(heldCalls,2);
+  assert.equal((await analyzeListener(heldArgs,{call:retryCall})).reused,true);assert.equal(heldCalls,2);
   assert.equal((await analyzeListener({...args,take:{...take(1),practiceMode:'free'}},{call})).status,'skipped');
   // Cleanup only the isolated test directory allocated above.
   await fs.rm(dir,{recursive:true,force:true});process.env.GEMINI_AUDIO_ENABLED='false';process.env.GEMINI_API_KEY='';

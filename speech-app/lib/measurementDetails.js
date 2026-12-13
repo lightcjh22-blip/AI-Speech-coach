@@ -1,4 +1,4 @@
-import { storedAnalysisFailure } from './analysisFailure.js';
+import { storedAnalysisFailure,listenerFailureExplanation } from './analysisFailure.js';
 
 // Explicit allowlist: vendor responses, paths and credentials never reach this view.
 export function measurementDetails(take) {
@@ -41,9 +41,9 @@ export function measurementDetails(take) {
     failure: failure?.message || null,
     transcript: take.transcript || '', script: take.scriptText || '',
     comparison: take.alignment?.textComparison || null,
-    stages: ['wav','stt','acoustics','align','etri','coach'].map(key => ({
-      label: {wav:'음성 변환',stt:'음성 전사',acoustics:'음향 측정',align:'대본·전사 대조',etri:'ETRI 발음평가',coach:'AI 코칭'}[key],
-      status: key === 'etri' && take.etri?.reasonCode === 'disabled_by_configuration' ? '사용 안 함 · 필수 단계 아님' : take.stages?.[key] ? (take.stages[key].ok ? '완료' : key === 'etri' && take.practiceMode === 'free' ? '자유 답변 · 적용 안 함' : '중단 또는 미확보') : '기록 없음',
+    stages: ['wav','stt','acoustics','align','etri','gemini','coach'].map(key => ({
+      label: {wav:'음성 변환',stt:'음성 전사',acoustics:'음향 측정',align:'대본·전사 대조',etri:'ETRI 발음평가',gemini:'Gemini 목소리 인상',coach:'AI 코칭'}[key],
+      status: key==='gemini'&&take.listenerImpression ? (take.listenerImpression.status==='valid'?'완료':['disabled','skipped'].includes(take.listenerImpression.status)?'사용 안 함 · 적용 대상 아님':listenerFailureExplanation(take.listenerImpression)) : key === 'etri' && take.etri?.reasonCode === 'disabled_by_configuration' ? '사용 안 함 · 필수 단계 아님' : take.stages?.[key] ? (take.stages[key].ok ? '완료' : key === 'etri' && take.practiceMode === 'free' ? '자유 답변 · 적용 안 함' : '중단 또는 미확보') : '기록 없음',
     })),
   };
 }
