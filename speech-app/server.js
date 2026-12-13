@@ -1,5 +1,6 @@
 import { analyzeListener, geminiEnabled, clearListenerCache } from './lib/geminiAudio.js';
 import {safeListenerDiagnostic,logRecentListenerFailures} from './lib/listenerDiagnostics.js';
+import {hardResetUser} from './lib/hardReset.js';
 import { aggregateImpressions, eligibleNarration } from './lib/listenerImpression.js';
 import { analyzeSemantics, summarizeImpressions, impressionComparison } from './lib/impressionCoaching.js';
 /**
@@ -21,6 +22,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   deleteOwnedTake,
+  isDeletedUser,
   upsertUser,
   getPriorContext,
   appendTake,
@@ -84,7 +86,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
 const activeUploads = new Set();
-const ASSET_VERSION = "20261214g";
+const ASSET_VERSION = "20261214h";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 if(process.env.NODE_ENV==='production'&&geminiEnabled()) void logRecentListenerFailures();
@@ -337,6 +339,23 @@ const upload = multer({
 const app = express();
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
+const resetLocks=new Set(),activeUserRequests=new Map();
+app.use('/api',async(req,res,next)=>{
+  const owner=getSessionUserId(req);
+  if(!owner)return next();
+  try {
+    if(await isDeletedUser(owner)) {
+      if(req.path==='/session/start'){req.headers.cookie='';return next();}
+      return res.status(401).json({error:'session reset',message:'초기화된 세션입니다. 처음부터 다시 시작해 주세요.'});
+    }
+    if(resetLocks.has(owner))return res.status(409).json({message:'초기화 중입니다. 잠시 기다려 주세요.'});
+    if(req.path!=='/session/reset'&&['POST','DELETE','PUT','PATCH'].includes(req.method)) {
+      activeUserRequests.set(owner,(activeUserRequests.get(owner)||0)+1);
+      res.once('finish',()=>{const count=(activeUserRequests.get(owner)||1)-1;if(count)activeUserRequests.set(owner,count);else activeUserRequests.delete(owner);});
+    }
+    next();
+  }catch{res.status(500).json({error:'session state unavailable'});}
+});
 mountCorpusImport(app);
 
 // Never expose runtime data via the web root
@@ -597,9 +616,17 @@ app.delete('/api/takes/:userId/:takeId',requireSession(),async(req,res)=>{
   } catch {res.status(500).json({error:'delete failed'});}
 });
 
-app.post("/api/session/reset", (req, res) => {
-  clearSession(req, res);
-  res.json({ ok: true });
+app.post("/api/session/reset", requireSession(), async(req, res) => {
+  if(req.body?.confirmDelete!==true)return res.status(400).json({message:'음성 데이터와 분석 기록 삭제 확인이 필요합니다.'});
+  const owner=req.sessionUserId;
+  if(activeUserRequests.get(owner))return res.status(409).json({message:'진행 중인 분석이나 요청이 끝난 뒤 초기화해 주세요.'});
+  resetLocks.add(owner);
+  try {
+    await hardResetUser(owner);
+    clearSession(req,res);
+    res.json({ok:true,deleted:true});
+  }catch{res.status(500).json({message:'초기화를 완료하지 못했습니다. 다시 시도해 주세요.'});}
+  finally{resetLocks.delete(owner);}
 });
 
 app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, res) => {

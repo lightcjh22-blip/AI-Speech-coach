@@ -14,6 +14,10 @@ import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
 /** @type {Map<string, { items: object[], refill: Promise<void>|null, generation: number, priming: Promise<void>|null }>} */
 const queues = new Map();
 
+export function clearUserQueues(userId) {
+  for(const key of queues.keys())if(key.startsWith(`${userId}::`))queues.delete(key);
+}
+
 function keyOf(userId, situation, mode, jobTitle = "", context = "") {
   return `${userId}::${situation}::${mode}::${jobQueueKey(jobTitle)}::${context}`;
 }

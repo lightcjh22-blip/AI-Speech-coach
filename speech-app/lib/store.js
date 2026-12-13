@@ -84,6 +84,20 @@ export async function getUser(userId) {
   return store.users[userId] || null;
 }
 
+export async function isDeletedUser(userId) {
+  const store=await readStore();
+  return Boolean(store.deletedUserHashes?.[hashContent(Buffer.from(userId))]);
+}
+
+export async function deleteUserData(userId) {
+  const store=await readStore();
+  delete store.users[userId];
+  // Revoke old signed cookies without retaining names, transcripts, or audio.
+  store.deletedUserHashes ||= {};
+  store.deletedUserHashes[hashContent(Buffer.from(userId))]=true;
+  await scheduleWrite();
+}
+
 export async function getPriorContext(userId, limit = 5) {
   const user = await getUser(userId);
   if (!user) {
