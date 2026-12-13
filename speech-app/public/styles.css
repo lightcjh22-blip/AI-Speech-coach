@@ -132,7 +132,7 @@ body {
 }
 
 .hero {
-  margin-bottom: 1.75rem;
+  margin-bottom: 0.75rem;
 }
 
 .hero__eyebrow {
@@ -157,7 +157,7 @@ body {
 }
 
 .hero__lead {
-  margin: 1rem 0 0;
+  margin: 0;
   max-width: 28ch;
   font-size: 1rem;
   line-height: 1.55;
@@ -416,12 +416,18 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.85rem 1rem 0.75rem;
+  padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--line);
   background: rgba(12, 23, 20, 0.55);
   backdrop-filter: blur(10px);
   flex-shrink: 0;
 }
+
+.chat-header__brand-wrap { min-width: 0; }
+.chat-header__actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+.chat-header__actions .btn { min-height: 44px; padding: 0.45rem 0.6rem; }
+.btn--profile { display: inline-flex; align-items: center; gap: 0.4rem; }
+.chat-header__actions .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .chat-header__brand {
   margin: 0;
@@ -837,7 +843,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 0;
 }
 
@@ -892,8 +898,8 @@ body {
 
 .onboarding-steps__viewport {
   position: relative;
-  overflow: hidden;
-  flex: 1;
+  overflow: visible;
+  flex: 0 0 auto;
   min-height: 12rem;
 }
 

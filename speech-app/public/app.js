@@ -1081,6 +1081,7 @@
       sentAt
     );
 
+    let nextRecommendationId = null;
     try {
       const form = new FormData();
       const ext = blob.type.includes("mp4")
@@ -1136,6 +1137,7 @@
       setModeBadge(data.providers);
       renderAxes(data.axes);
       if (data.speakingProfile) speakingProfile = data.speakingProfile;
+      nextRecommendationId = data.speakingProfile?.recommendation?.id || null;
       currentScript = takeScript;
       frozenScript = takeScript;
 
@@ -1157,6 +1159,9 @@
       sending = false;
       btnSend.disabled = !pendingBlob;
       scrollToBottom();
+    }
+    if (nextRecommendationId) {
+      await startRecommendation(nextRecommendationId);
     }
   }
 

@@ -63,13 +63,7 @@ export default function HomePage() {
         aria-labelledby="brand-title"
       >
         <header className="hero">
-          <p className="hero__eyebrow">실무 한국어 스피치 코치</p>
-          <h1 id="brand-title" className="hero__brand">
-            취업 준비 스피치?
-            <br />
-            집에서 공짜로!
-          </h1>
-          <p className="hero__lead">어떤 상황을 준비하고 싶나요?</p>
+          <h1 id="brand-title" className="hero__lead">어떤 상황을 준비하고 싶나요?</h1>
         </header>
 
         <form id="profile-form" className="profile-form" autoComplete="on">
@@ -301,15 +295,17 @@ export default function HomePage() {
       >
         <header className="chat-header">
           <div className="chat-header__brand-wrap">
-            <p className="chat-header__brand">
-              취업 준비 스피치? 집에서 공짜로!
-            </p>
             <p id="profile-summary" className="chat-header__meta" />
             <p id="axes-summary" className="chat-header__axes">
               분석 가능한 항목 0개 / 5개
             </p>
             <p id="mode-badge" className="chat-header__mode" hidden />
           </div>
+          <div className="chat-header__actions">
+          <button type="button" id="btn-speaking-profile" className="btn btn--ghost btn--profile" aria-label="내 말하기 프로필 열기" title="내 말하기 프로필">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.7"/><path d="M4 21v-2a8 8 0 0 1 16 0v2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg>
+            <span>프로필</span>
+          </button>
           <button
             type="button"
             id="btn-reset"
@@ -318,6 +314,7 @@ export default function HomePage() {
           >
             상황
           </button>
+          </div>
         </header>
 
         <div id="radar-panel" className="radar-panel" aria-label="축 진행">
@@ -329,13 +326,6 @@ export default function HomePage() {
             aria-label="다섯 축 레이더"
           />
           <ul id="axis-list" className="axis-list" />
-          <button
-            type="button"
-            id="btn-speaking-profile"
-            className="btn btn--ghost btn--tiny"
-          >
-            내 말하기 프로필
-          </button>
         </div>
 
         <div

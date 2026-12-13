@@ -1,7 +1,7 @@
 import Script from "next/script";
 
 export const metadata = {
-  title: "취업 준비 스피치? 집에서 공짜로!",
+  title: "말결 · 스피치 코치",
   description: "면접·현장 한국어 스피치 코칭 — 녹음, 구간 듣기, 축 해금.",
   icons: {
     icon: [
@@ -15,7 +15,7 @@ export const metadata = {
   },
 };
 
-const ASSET_VERSION = "20261213h";
+const ASSET_VERSION = "20261213j";
 
 export default function RootLayout({ children }) {
   return (

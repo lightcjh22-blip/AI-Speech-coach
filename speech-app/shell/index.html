@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="면접·현장 한국어 스피치 코칭 — 녹음, 구간 듣기, 축 해금." />
-    <title>취업 준비 스피치? 집에서 공짜로!</title>
+    <title>말결 · 스피치 코치</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./images/key-visual.png" type="image/png" />
     <link rel="apple-touch-icon" href="./images/key-visual.png" />
@@ -54,12 +54,7 @@
     <!-- Onboarding -->
     <section id="onboarding" class="screen screen--onboarding" aria-labelledby="brand-title">
       <header class="hero">
-        <p class="hero__eyebrow">실무 한국어 스피치 코치</p>
-        <h1 id="brand-title" class="hero__brand">
-          취업 준비 스피치?<br />
-          집에서 공짜로!
-        </h1>
-        <p class="hero__lead">어떤 상황을 준비하고 싶나요?</p>
+        <h1 id="brand-title" class="hero__lead">어떤 상황을 준비하고 싶나요?</h1>
       </header>
 
       <form id="profile-form" class="profile-form" autocomplete="on">
@@ -187,18 +182,22 @@
     <section id="chat" class="screen screen--chat" hidden aria-label="스피치 연습">
       <header class="chat-header">
         <div class="chat-header__brand-wrap">
-          <p class="chat-header__brand">취업 준비 스피치? 집에서 공짜로!</p>
           <p id="profile-summary" class="chat-header__meta"></p>
           <p id="axes-summary" class="chat-header__axes">분석 가능한 항목 0개 / 5개</p>
           <p id="mode-badge" class="chat-header__mode" hidden></p>
         </div>
-        <button type="button" id="btn-reset" class="btn btn--ghost" title="상황 다시 선택">상황</button>
+        <div class="chat-header__actions">
+          <button type="button" id="btn-speaking-profile" class="btn btn--ghost btn--profile" aria-label="내 말하기 프로필 열기" title="내 말하기 프로필">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M4 21v-2a8 8 0 0 1 16 0v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>프로필</span>
+          </button>
+          <button type="button" id="btn-reset" class="btn btn--ghost" title="상황 다시 선택">상황</button>
+        </div>
       </header>
 
       <div id="radar-panel" class="radar-panel" aria-label="축 진행">
         <svg id="radar-svg" class="radar-svg" viewBox="0 0 120 120" role="img" aria-label="다섯 축 레이더"></svg>
         <ul id="axis-list" class="axis-list"></ul>
-        <button type="button" id="btn-speaking-profile" class="btn btn--ghost btn--tiny">내 말하기 프로필</button>
       </div>
 
       <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>

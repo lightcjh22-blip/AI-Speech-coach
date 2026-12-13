@@ -7,6 +7,7 @@ import { etriScoreNumber, isMockSttTake, isScriptedReadingTake, isValidEtriEvide
 import { findWordSpan, normalizeCompareText } from "./align.js";
 import { calledParticle, displayKeyword, hasFinalConsonant, subjectParticle } from "./practiceGoals.js";
 import { comparePractice, targetObservation } from './personalizedPractice.js';
+import { pronunciationUnavailableText } from './pronunciationStatus.js';
 
 /** Conservative loudness gap before naming which word was louder. */
 export const STRENGTH_DIFF_DB = 3;
@@ -406,12 +407,12 @@ export function buildTakeFeedback(take = {}, opts = {}) {
   } else if (reading && take.etri && take.etri.status !== "skipped") {
     pronunciation = {
       kind: "missing",
-      text: "이번에는 발음 평가 결과를 받지 못했어요.",
+      text: pronunciationUnavailableText(take.etri),
     };
   } else if (reading && (!take.etri || take.etri.status === "held")) {
     pronunciation = {
       kind: "missing",
-      text: "이번에는 발음 평가 결과를 받지 못했어요.",
+      text: pronunciationUnavailableText(take.etri),
     };
   }
 

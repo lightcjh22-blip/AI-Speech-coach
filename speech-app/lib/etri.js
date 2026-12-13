@@ -242,7 +242,8 @@ export async function evaluatePronunciation(input) {
   } catch (err) {
     return {
       status: "held",
-      reason: `발음평가 보류 — ${err.message || err}`,
+        reason: `발음평가 보류 — ${err.message || err}`,
+        failureCode: /timeout|timed out/i.test(String(err.name) + ' ' + String(err.message)) ? 'timeout' : 'connection',
       takeId,
       script,
       provider: "etri",

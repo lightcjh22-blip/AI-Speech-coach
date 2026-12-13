@@ -32,6 +32,7 @@ import { measureRecording } from "./lib/acoustics.js";
 import { ensureAihubIndexFromBundle } from "./lib/aihubInterview.js";
 import { alignScript } from "./lib/align.js";
 import { evaluatePronunciation } from "./lib/etri.js";
+import { pronunciationFailureCode } from './lib/pronunciationStatus.js';
 import { buildTakeFeedback } from "./lib/takeFeedback.js";
 import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
 import { applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
@@ -73,7 +74,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261213h";
+const ASSET_VERSION = "20261213j";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -945,6 +946,7 @@ app.post(
       });
     }
     stages.etri = { ok: etri.status === "valid", ms: Date.now() - tEtri, status: etri.status };
+    console.info('[pronunciation]', JSON.stringify({ status: etri.status, code: pronunciationFailureCode(etri), ms: stages.etri.ms }));
 
     // Impression compare — needs reviewed reference; hold if absent
     const impressionCompare = {

@@ -305,7 +305,8 @@ check("mock and failed pronunciation stay user-facing", () => {
     scriptText: "안녕하세요",
     etri: { status: "held", reason: "ETRI HTTP 500" },
   });
-  assert.equal(missed.pronunciation.text, "이번에는 발음 평가 결과를 받지 못했어요.");
+  assert.match(missed.pronunciation.text, /발음평가 서비스에서 오류/);
+  assert.match(missed.pronunciation.text, /발음이 나쁘다는 뜻은 아니며/);
 
   const free = buildTakeFeedback({
     practiceMode: "free",
