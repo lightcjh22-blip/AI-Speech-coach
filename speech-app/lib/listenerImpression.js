@@ -39,7 +39,9 @@ export function validateImpression(x) {
 }
 
 const textSchema={type:'string'};
-const list=(items,maxItems=12)=>({type:'array',items,maxItems});
+// Nested maxItems multiply constrained-decoding states. Keep bounds in the
+// descriptions and enforce them in validateImpression after the API returns.
+const list=(items,maxItems=12)=>({type:'array',items,description:`At most ${maxItems} items.`});
 const obj=(properties)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 export const LISTENER_SCHEMA=obj({
   schemaVersion:{type:'string',enum:['1.0']},status:{type:'string',enum:['valid','held']},
