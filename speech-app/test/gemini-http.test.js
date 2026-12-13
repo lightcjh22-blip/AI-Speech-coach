@@ -40,6 +40,7 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
         const body=JSON.parse(opts.body),system=body.messages[0].content;
         let data;
         if(system.includes('speechIntent')) data={speechIntent:'설명',coreMessage:script.answer,emphasis:[],pauses:[]};
+        else if(system.includes('대본 작가')) data={items:[{question:'다른 질문으로 바꿔 볼까요?',answer:script.answer}]};
         else if(system.includes('180~220'))data={summary:'이번 녹음에서는 인사말을 부드럽게 이어 말하는 모습이 들렸어요.'};
         else {
           coachPayload=body.messages[1].content;
@@ -64,6 +65,12 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
     const history=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());
     assert.equal(history.takes[0].feedback.impressionCoaching.targetImpression,expectedTarget);assert.equal(geminiCalls,1);
     const duplicate=await send(440,expectedTarget);assert.equal(duplicate.data.takeId,first.data.takeId);assert.equal(geminiCalls,1);
+    const rec=first.data.speakingProfile.recommendation;
+    assert.equal(rec.practiceSuggestion,'same_script');
+    const fresh=await realFetch(base+'/api/scripts/recommended',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({recommendationId:rec.id})}).then(r=>r.json());
+    assert.notEqual(fresh.script.answer,script.answer);
+    assert.equal(fresh.script.practiceGoal.phraseBoundary.kind,'sentence');
+    assert.equal(fresh.script.replayOfTakeId,undefined);
     const replay=await realFetch(base+'/api/scripts/replay',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({takeId:first.data.takeId})}).then(r=>r.json());
     assert.equal(replay.script.answer,script.answer);script=replay.script;
     expectedTarget='';const second=await send(450,'');assert.equal(second.status,200);assert.equal(second.data.feedback.impressionCoaching.targetImpression,'');assert.deepEqual(second.data.feedback.impressionCoaching.targetDifferences,[]);

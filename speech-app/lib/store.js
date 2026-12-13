@@ -1,3 +1,4 @@
+import { bindSemanticTargets } from './practiceGoals.js';
 import { analyzeSemantics } from './impressionCoaching.js';
 /**
  * JSON store: users, takes (isolated), axis unlock state, habit summary.
@@ -276,6 +277,7 @@ export async function rememberIssuedScript(userId, script) {
   if (!user) return null;
   if (!Array.isArray(user.issuedScripts)) user.issuedScripts = [];
   if(!script.semanticAnalysis && script.mode!=="free") script.semanticAnalysis=await analyzeSemantics(script.answer,script.situation);
+  bindSemanticTargets(script);
   const record = {
     semanticAnalysis:script.semanticAnalysis || null,
     id: script.id,

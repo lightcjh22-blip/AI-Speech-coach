@@ -292,7 +292,7 @@
         const focus = target.displayText && bare.startsWith(target.displayText) ? target.displayText : bare;
         const letters = s=>s.replace(/[^\p{L}\p{N}]/gu, "").length;
         if (letters(focus) > Math.floor(letters(source) * .30)) return escapeHtml(token);
-        return `<strong class="goal-word">${escapeHtml(focus)}</strong>${escapeHtml(token.slice(focus.length))}`;
+        return `<span class="goal-word">${escapeHtml(focus)}</span>${escapeHtml(token.slice(focus.length))}`;
       })
       .join("");
   }
@@ -303,13 +303,14 @@
     if (goal?.id !== "meaningful_pause" || !boundary?.beforeSurface) {
       return highlightScriptHtml(source, goal);
     }
-    const idx = source.indexOf(boundary.beforeSurface);
+    const at = [...source.matchAll(/\S+/g)][boundary.beforeIndex];
+    const idx = at?.[0].startsWith(boundary.beforeSurface) ? at.index : source.indexOf(boundary.beforeSurface);
     if (idx < 0) return highlightScriptHtml(source, goal);
     let cut = idx + boundary.beforeSurface.length;
     while (cut < source.length && /[.,!?…]/.test(source[cut])) cut += 1;
     const left = source.slice(0, cut);
     const right = source.slice(cut).replace(/^\s+/, "");
-    return `${highlightScriptHtml(left, goal)}<span class="goal-break" aria-hidden="true"></span>${highlightScriptHtml(
+    return `${highlightScriptHtml(left, goal)}<span class="semantic-pause" aria-hidden="true"> V </span>${highlightScriptHtml(
       right,
       goal
     )}`;
@@ -667,14 +668,14 @@
       <div class="impression-cloud" aria-label="인상 키워드와 관찰 비율">${data.keywords.map(k=>`<a href="#impression-${escapeHtml(k.id)}" data-action="impression-keyword" data-keyword="${escapeHtml(k.id)}" style="font-size:${(1+Math.min(1,k.ratio)*.8).toFixed(2)}rem">${escapeHtml(k.label)} ${k.percent}%</a>`).join('')}</div>
       <h3>누적 청취 소감</h3><p>${escapeHtml(data.summary?.text || (data.count ? '종합 소감을 준비하지 못했어요. 아래 회차별 청취 근거를 확인해 주세요.' : '첫 낭독의 분석을 기다리고 있어요.'))}</p>
       <div class="impression-evidence">${data.keywords.map(k=>`<details id="impression-${escapeHtml(k.id)}"><summary>${escapeHtml(k.label)} · ${k.count}/${k.denominator}건 (${k.percent}%)</summary><p>${k.needsReview?'새로 관찰된 표현이에요. 표준 어휘 검토 전에도 원래 의미를 보존해 표시해요.':'같은 의미로 검토한 표현을 하나로 묶은 관찰이에요.'}</p><ol>${k.evidence.map(e=>`<li><p>${escapeHtml(e.observation)}</p>${e.evidence.map(v=>`<p>${escapeHtml(v.region)} · ${escapeHtml(v.feature)}</p>`).join('')}${e.hasAudio?`<button type="button" class="btn" data-action="play-full" data-take="${escapeHtml(e.takeId)}">이 녹음 듣기</button>`:''}</li>`).join('')}</ol></details>`).join('')}</div>
-      ${coach ? `<h3>내가 원하는 인상과 다음 연습</h3><p>${escapeHtml(coach.targetImpression || '목표 인상을 정하지 않았어요.')}</p><p>${escapeHtml(coach.strengths.join(' '))}</p><p>${escapeHtml(coach.recommendedAction)}</p><button type="button" class="btn" data-action="start-recommendation" data-recommendation="${escapeHtml(profile.recommendation?.id || '')}">맞춤 연습 시작하기</button>` : ''}</section>`;
+      ${coach ? `<h3>내가 원하는 인상과 다음 연습</h3><p>${escapeHtml(coach.targetImpression || '목표 인상을 정하지 않았어요.')}</p><p>${escapeHtml(coach.strengths.join(' '))}</p><p>${escapeHtml(coach.recommendedAction)}</p><button type="button" class="btn" data-action="start-recommendation" data-recommendation="${escapeHtml(profile.recommendation?.id || '')}">새 대본으로 맞춤 연습</button>` : ''}</section>`;
   }
 
   function semanticScriptHtml(text,analysis,goal) {
     if(analysis?.status!=='valid') return scriptWithBreaksHtml(text,goal);
     // Old stored analyses can contain whole clauses and overlapping spans.
     const size = s => s.replace(/[^\p{L}\p{N}]/gu, "").length;
-    const budget = Math.floor(size(text) * .30);
+    const budget = Math.floor(size(text) * .35);
     const emphasis = [];
     let used = 0;
     const primary = goal?.id==="keyword_emphasis" ? goal.targets?.find(t=>t.role==="primary")?.surfaceText || "" : "";
@@ -686,20 +687,18 @@
       e.text.trim().split(/\s+/).length<=2 && !/[.!?。！？,]/.test(e.text)
     ).sort((a,b)=>matchesGoal(b)-matchesGoal(a));
     for(const e of choices) {
-      if (emphasis.length>=4 || used+size(e.text)>budget) continue;
+      if (used+size(e.text)>budget) continue;
       if (emphasis.some(x=>e.startIndex<=x.endIndex && x.startIndex<=e.endIndex)) continue;
-      const sentence = text.slice(0,e.startIndex).split(/[.!?。！？]/).length;
-      if(emphasis.filter(x=>x.sentence===sentence).length>=2) continue;
-      emphasis.push({...e,sentence});
+      emphasis.push(e);
       used+=size(e.text);
     }
-    if (!emphasis.length && goal?.id==="keyword_emphasis" && !analysis.pauses?.length) return highlightScriptHtml(text,goal);
+
     const pauses=(analysis.pauses||[]).filter(p=>['recommended','optional'].includes(p.recommendation));
     let html='',i=0;
     while(i<text.length) {
       const pause=pauses.find(p=>p.boundaryIndex===i);if(pause)html+=`<span class="semantic-pause" title="${escapeHtml(pause.reason)}"> V </span>`;
       const e=emphasis.find(e=>e.startIndex===i);
-      if(e) {html+=`<strong class="script-focus" title="${escapeHtml(e.reason)}">${escapeHtml(e.text)}</strong>`;i=e.endIndex;}
+      if(e) {html+=`<span class="script-focus" title="${escapeHtml(e.reason)}">${escapeHtml(e.text)}</span>`;i=e.endIndex;}
       else {html+=escapeHtml(text[i]);i++;}
     }
     return html;
@@ -748,7 +747,7 @@
     const recommendationHtml = rec ? `<section class="practice-recommendation"><p class="feedback-card__kicker">지금 가장 추천하는 연습</p>
       <h3>${escapeHtml(rec.title)}</h3><p>${escapeHtml(rec.reason)}</p><p>${escapeHtml(rec.purpose)}</p>
       <p class="feedback-card__next">${escapeHtml(rec.instruction)}</p>
-      <button type="button" class="btn" data-action="start-recommendation" data-recommendation="${escapeHtml(rec.id)}">추천 연습 시작하기</button>
+      <button type="button" class="btn" data-action="start-recommendation" data-recommendation="${escapeHtml(rec.id)}">새 대본으로 맞춤 연습</button>
       <details><summary>추천 근거 ${rec.eligibleCount}건 보기</summary><p>${escapeHtml(rec.limitation)}</p>
       <p>비교 대상 ${rec.eligibleCount}건 · 반복 관찰에 해당 ${rec.observedCount}건</p><ul class="profile-evidence">${related || '<li>아직 비교 가능한 기록이 없어 기본 연습을 안내해요.</li>'}</ul></details></section>` : '';
     const listens = (profile.listenTakeIds || [])

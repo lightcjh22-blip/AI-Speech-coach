@@ -44,11 +44,11 @@ import { alignScript } from "./lib/align.js";
 import { actualProsodyEvidence } from './lib/prosodyEvidence.js';
 import { buildTakeFeedback } from "./lib/takeFeedback.js";
 import { buildSpeakingProfile, explainSpeakingProfile } from "./lib/speakingProfile.js";
-import { applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
+import { EXERCISES, applyRecommendation, comparePractice } from './lib/personalizedPractice.js';
 import { synthesizeSpeech } from "./lib/elevenlabs.js";
 import { nextSpoken, peekQueue } from "./lib/scriptQueue.js";
 import { promptForUi, speakingText, STRENGTH_DRILL, CONSONANT_DRILLS } from "./lib/scripts.js";
-import { generateScripts } from "./lib/scriptGen.js";
+
 import {
   attachPracticeGoal,
   parsePracticeGoal,
@@ -84,7 +84,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
 const activeUploads = new Set();
-const ASSET_VERSION = "20261214i";
+const ASSET_VERSION = "20261214j";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 if(process.env.NODE_ENV==='production'&&geminiEnabled()) void logRecentListenerFailures();
@@ -102,6 +102,11 @@ function lastPracticeGoalId(user) {
   );
 }
 
+function exerciseFocus(user, mode) {
+  const coach=buildSpeakingProfile(user?.takes || [],mode).latestImpressionCoaching;
+  return EXERCISES.find(e=>e.id===coach?.exerciseId)?.title || "";
+}
+
 function recentScriptHints(user) {
   const fromTakes = (user?.takes || []).slice(-6).map((take) => ({
     question: take.question,
@@ -109,9 +114,9 @@ function recentScriptHints(user) {
   }));
   const fromIssued = (user?.issuedScripts || []).slice(0, 6).map((script) => ({
     question: script.question,
-    answer: script.answer,
+    answer: script.answer, aihubCaseId: script.aihubCaseId,
   }));
-  return [...fromTakes, ...fromIssued];
+  return [...fromIssued, ...fromTakes.reverse()];
 }
 
 function sameText(a, b) {
@@ -467,10 +472,13 @@ app.get("/api/scripts", requireSession(), async (req, res) => {
         : "read";
   const userId = req.sessionUserId;
   const jobTitle = String(req.query.jobTitle || req.query.job || "").trim();
+  const user = await getUser(userId);
   res.json({
     situation,
     mode,
-    queue: await peekQueue(userId, situation, mode, jobTitle),
+    queue: await peekQueue(userId, situation, mode, jobTitle, {
+      ...user?.profile, recentScripts: recentScriptHints(user), focus:exerciseFocus(user,mode),
+    }),
     strengthDrill: STRENGTH_DRILL,
     consonantDrills: CONSONANT_DRILLS,
   });
@@ -489,9 +497,7 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
     const mode =
       sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
     const user = await getUser(req.sessionUserId);
-    const items = await generateScripts({
-      situation: sit,
-      mode,
+    const scriptContext = {
       job: jobs.jobTitle || body.job,
       jobTitle: jobs.jobTitle || body.job,
       jobId: jobs.jobId,
@@ -499,12 +505,14 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
       jobDuties: jobs.jobDuties || body.jobDuties,
       occupationHint: jobs.occupationHint,
       goal: Object.hasOwn(body,"goal") ? body.goal : user?.profile?.goal || "",
-      focus: buildSpeakingProfile(user?.takes || [],mode).latestImpressionCoaching?.recommendedAction || "",
+      focus: exerciseFocus(user, mode),
       experience: body.experience || "신입",
       lastGoalId: lastPracticeGoalId(user),
-      recent: recentScriptHints(user),
-    });
-    const script = items[0] ? await rememberIssuedScript(req.sessionUserId, items[0]).then(() => items[0]) : null;
+      recentScripts: recentScriptHints(user),
+    };
+    const script = await nextSpoken(req.sessionUserId,sit,mode,scriptContext);
+    await rememberIssuedScript(req.sessionUserId,script);
+    const items = [script,...await peekQueue(req.sessionUserId,sit,mode,scriptContext.jobTitle,scriptContext)];
     res.json({
       scripts: items,
       script,
@@ -556,7 +564,7 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
         : null,
     };
     const user = await upsertUser(userId, profile);
-    const script = await nextSpoken(userId, situation, practiceMode, {
+    const scriptContext = {
       job: jobs.jobTitle,
       jobTitle: jobs.jobTitle,
       jobId: jobs.jobId,
@@ -564,11 +572,12 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       jobDuties: jobs.jobDuties,
       occupationHint: jobs.occupationHint,
       goal: profile.goal,
-      focus: buildSpeakingProfile(user.takes || [],practiceMode).latestImpressionCoaching?.recommendedAction || "",
+      focus: exerciseFocus(user, practiceMode),
       experience: profile.experience,
       lastGoalId: lastPracticeGoalId(user),
       recentScripts: recentScriptHints(user),
-    });
+    };
+    const script = await nextSpoken(userId, situation, practiceMode, scriptContext);
     await rememberIssuedScript(userId, script);
     const prior = await getPriorContext(userId);
     const ui = promptForUi(script);
@@ -579,13 +588,7 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       script,
       prompt: ui,
       speakingText: speakingText(script),
-      queue: await peekQueue(userId, situation, practiceMode, jobs.jobTitle, {
-        jobId: jobs.jobId,
-        jobSource: jobs.jobSource,
-        jobDuties: jobs.jobDuties,
-        occupationHint: jobs.occupationHint,
-        experience: profile.experience,
-      }),
+      queue: await peekQueue(userId, situation, practiceMode, scriptContext.jobTitle, scriptContext),
       habitSummary: prior.habitSummary || "",
       takeCount: (user.takes || []).length,
       axes: prior.axes,
@@ -637,7 +640,7 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
     const mode =
       sit === "현장" ? "field" : body.practiceMode === "free" ? "free" : "read";
     const user = await getUser(userId);
-    const script = await nextSpoken(userId, sit, mode, {
+    const scriptContext = {
       job: jobs.jobTitle || body.job,
       jobTitle: jobs.jobTitle || body.job,
       jobId: jobs.jobId,
@@ -645,23 +648,18 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
       jobDuties: jobs.jobDuties || body.jobDuties,
       occupationHint: jobs.occupationHint,
       goal: Object.hasOwn(body,"goal") ? body.goal : user?.profile?.goal || "",
-      focus: buildSpeakingProfile(user?.takes || [],mode).latestImpressionCoaching?.recommendedAction || "",
+      focus: exerciseFocus(user, mode),
       experience: body.experience,
       lastGoalId: lastPracticeGoalId(user),
       recentScripts: recentScriptHints(user),
-    });
+    };
+    const script = await nextSpoken(userId, sit, mode, scriptContext);
     await rememberIssuedScript(userId, script);
     res.json({
       script,
       prompt: promptForUi(script),
       speakingText: speakingText(script),
-      queue: await peekQueue(userId, sit, mode, jobs.jobTitle || body.job, {
-        jobId: jobs.jobId,
-        jobSource: jobs.jobSource,
-        jobDuties: jobs.jobDuties || body.jobDuties,
-        occupationHint: jobs.occupationHint,
-        experience: body.experience,
-      }),
+      queue: await peekQueue(userId, sit, mode, scriptContext.jobTitle, scriptContext),
     });
   } catch (err) {
     console.error(err);
@@ -713,15 +711,8 @@ app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async
     const current = buildSpeakingProfile(user.takes || [], mode).recommendation;
     if (req.body?.recommendationId !== current.id) return res.status(409).json({ error: 'recommendation changed' });
     if (!dailyBudgetOk(req, res, 'scripts')) return;
-    if(current.practiceSuggestion==='same_script') {
-      const original=await getTake(userId,current.sourceTakeIds?.[0]);
-      if(original) {
-        const script={id:`replay_${original.id}`,situation:original.situation,mode:original.practiceMode,question:original.question,answer:original.scriptText,practiceGoal:original.practiceGoal,semanticAnalysis:original.semanticAnalysis,replayOfTakeId:original.id,jobTitle:original.jobTitle};
-        await rememberIssuedScript(userId,script);
-        return res.json({script,prompt:promptForUi(script),speakingText:speakingText(script)});
-      }
-    }
-    const source = await nextSpoken(userId, profile.situation || '면접', mode, { ...profile, focus:current.instruction,
+    const pauseKind = current.goalId==='meaningful_pause' ? EXERCISES.find(e=>e.id===current.exerciseId)?.condition : null;
+    const source = await nextSpoken(userId, profile.situation || '면접', mode, { ...profile, focus:current.title, preferGoal:current.goalId, pauseKind,
       lastGoalId: lastPracticeGoalId(user), recentScripts: recentScriptHints(user) });
     const script = applyRecommendation({ ...source, id: `practice_${randomUUID()}`, mode }, current);
     await rememberIssuedScript(userId, script);

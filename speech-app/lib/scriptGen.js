@@ -1,4 +1,4 @@
-import { RECOMMENDATION_PROMPT } from './impressionPrompts.js';
+import { GENERATION_PROMPT } from './impressionPrompts.js';
 /**
  * GPT script generation — separate from coaching feedback.
  * Interview: AI Hub 71592 local search as hint; miss → GPT from hope-job + duties.
@@ -6,7 +6,7 @@ import { RECOMMENDATION_PROMPT } from './impressionPrompts.js';
  * jobTitle is preserved on every issued script (never collapsed to 「기타」).
  */
 
-import { scriptsFor, validateScriptCandidate, BANNED_PHRASES, normalizeGeneratedSpeech } from "./scripts.js";
+import { scriptsFor, validateScriptCandidate, BANNED_PHRASES, isReferenceAnswer, normalizeGeneratedSpeech } from "./scripts.js";
 import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
 import {
   searchInterviewCases,
@@ -113,7 +113,7 @@ async function generateInterviewScripts(input) {
 
   const recentQuestions = (input.recent || []).map((r) => r.question).filter(Boolean);
   const hintType = recentQuestions.length
-    ? classifyQuestionType(recentQuestions[recentQuestions.length - 1])
+    ? classifyQuestionType(recentQuestions[0])
     : null;
 
   let search;
@@ -248,7 +248,7 @@ function filterValid(items, input) {
 async function liveGenerate(input) {
   const apiKey = process.env.OPENAI_API_KEY.trim();
   const recentJson = JSON.stringify(
-    (input.recent || []).map((r) => ({
+    (input.recent || []).filter(r=>!isReferenceAnswer(r.answer)).map((r) => ({
       question: r.question,
       answer: r.answer,
     })),
@@ -269,7 +269,7 @@ async function liveGenerate(input) {
     ? `로컬 AI Hub 사례 참고(비식별 구조 요약, 원문 복붙·이력 전용 금지): ${JSON.stringify(input.aihubSummary)}`
     : "로컬 AI Hub 사례 없음(miss) — 희망 직무명과 업무 정보로 면접관 질문·지원자 예시 답변 생성. aihub:71592 출처 붙이지 말 것.";
 
-  const system = RECOMMENDATION_PROMPT + "\n" + `당신은 한국어 실무 스피치 연습 대본 작가입니다.
+  const system = GENERATION_PROMPT + "\n" + `당신은 한국어 실무 스피치 연습 대본 작가입니다.
 규칙:
 - JSON만 출력.
 - 한 호흡에 읽을 1~2문장, 초보자가 소리 내어 읽기 편한 길이.
@@ -287,7 +287,8 @@ async function liveGenerate(input) {
 - 희망 직무「${hopeJob}」의 구체적 업무와 대응 행동이 질문·답변에 드러나야 합니다. 직업 이름만 바꾼 공통 문장은 금지.
 - 직무명을 「기타」로 바꾸지 마세요.
 - AI Hub 요약이 있어도 사례 지원자의 이력·성과를 사용자 것으로 옮기지 마세요. 질문 의도와 답변 전개(구조)만 참고하세요.
-- 최근 질문과 표현만 다른 사실상 같은 질문은 피하세요.
+- 후보마다 서로 다른 업무 사건, 전달 대상, 해결 방법을 고르세요. 최근 대본의 질문이나 답변을 표현만 바꿔 반복하지 마세요.
+- 집중 포인트는 말하기 기술입니다. 이전 연습의 문구나 답변을 새 대본에 복사하지 마세요. 표시용 V와 강조 기호는 쓰지 마세요.
 - 면접이면 question=면접관 질문, answer=지원자 답변(자유답변 모드면 answer는 빈 문자열).
 - 현장이면 question=고객 말, answer=직원 대사.
 - 대본 문자열에 / 같은 연습 표시를 넣지 마세요.
@@ -297,12 +298,14 @@ async function liveGenerate(input) {
   const user = `상황=${input.situation} 모드=${input.mode} 희망직무=${hopeJob} 목표=${input.goal || ""}
 ${dutiesNote}
 집중 포인트=${input.focus || ""}
+${input.pauseKind==="sentence"?"두 문장으로 나누고 문장 사이에 내용 전환을 둡니다.":input.pauseKind==="clause"?"한 문장 안에 두 가지 동작을 쉼표로 구분합니다.":""}
 ${experienceNote}
 ${aihubBlock}
 최근 대본(중복 피하기): ${recentJson || "[]"}
 후보수 2~3개.`;
 
   const res = await fetch(OPENAI_CHAT_URL, {
+    signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

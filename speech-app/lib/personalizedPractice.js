@@ -182,21 +182,6 @@ export function applyRecommendation(script, recommendation) {
   const exercise = EXERCISES.find(e => e.id === recommendation.exerciseId && e.goalId === recommendation.goalId);
   if (!exercise || !exercise.modes.includes(script.mode || 'read')) throw new Error('incompatible recommendation');
   let next = { ...script };
-  const integrated = recommendation.reasonCode === 'integrated_coaching';
-  if (!integrated && exercise.condition === 'clause') {
-    next.answer = '상황을 먼저 확인하고, 필요한 내용을 담당자에게 전달하겠습니다.';
-    next.question = '문제가 생겼을 때 어떤 순서로 대응하시겠어요?';
-  } else if (!integrated && exercise.condition === 'sentence' && !/[.!?]\s+\S/.test(next.answer || '')) {
-    next.answer = '먼저 상황을 확인하겠습니다. 이후 필요한 내용을 담당자에게 전달하겠습니다.';
-  }
-  if (!integrated && !goalFitsScript(exercise.goalId, next) && script.mode !== 'free') {
-    next.answer = '먼저 상황을 확인하겠습니다. 이후 필요한 내용을 담당자에게 전달하겠습니다.';
-    next.question = '문제가 생겼을 때 어떤 순서로 대응하시겠어요?';
-  }
-  if (next.answer !== script.answer) {
-    next.generationSource = 'fallback'; next.commonPractice = true; next.practiceLabel = '공통 연습';
-    next.searchSource = null; next.corpus = null; next.aihubCaseId = null;
-  }
   if (!goalFitsScript(exercise.goalId, next)) throw new Error('exercise conditions not met');
   next = attachPracticeGoal(next, { preferId: exercise.goalId });
   const word = next.practiceGoal.targets.find(t => t.role === 'primary')?.surfaceText;

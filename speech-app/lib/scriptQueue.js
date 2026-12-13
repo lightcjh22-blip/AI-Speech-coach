@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 /**
  * Per user·situation·mode·jobTitle script queues (2–3 candidates).
  * Refill when ≤1 left; coalesce concurrent refills; late results only hit original queue.
@@ -6,15 +6,17 @@ import { createHash } from 'node:crypto';
  * First fill uses generateScripts (AI Hub / GPT / fallback) — not silent seed-only fallbacks.
  */
 
-import { scriptsFor, validateScriptCandidate, pickScript } from "./scripts.js";
+import { scriptsFor, validateScriptCandidate } from "./scripts.js";
 import { generateScripts } from "./scriptGen.js";
 import { jobQueueKey } from "./occupations.js";
-import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
+import { attachPracticeGoal, goalFitsScript, phraseBoundary } from "./practiceGoals.js";
 
-/** @type {Map<string, { items: object[], refill: Promise<void>|null, generation: number, priming: Promise<void>|null }>} */
+/** @type {Map<string, { items: object[], refill: Promise<void>|null }>} */
 const queues = new Map();
+const issued = new Map();
 
 export function clearUserQueues(userId) {
+  issued.delete(userId);
   for(const key of queues.keys())if(key.startsWith(`${userId}::`))queues.delete(key);
 }
 
@@ -25,7 +27,7 @@ function keyOf(userId, situation, mode, jobTitle = "", context = "") {
 function ensureQueue(userId, situation, mode, jobTitle = "", context = "") {
   const key = keyOf(userId, situation, mode, jobTitle, context);
   if (!queues.has(key)) {
-    queues.set(key, { items: [], refill: null, generation: 0, priming: null });
+    queues.set(key, { items: [], refill: null });
   }
   return { key, q: queues.get(key) };
 }
@@ -75,145 +77,88 @@ function issueScript(item, ctx) {
   );
 }
 
-async function primeQueue(userId, situation, mode, key, q, ctx) {
-  if (q.items.length > 0) return;
-  if (q.priming) return q.priming;
-  q.priming = (async () => {
-    try {
-      const generated = await generateScripts({
-        situation,
-        mode,
-        job: ctx.jobTitle || ctx.job,
-        jobTitle: ctx.jobTitle || ctx.job,
-        jobId: ctx.jobId,
-        jobSource: ctx.jobSource,
-        jobDuties: ctx.jobDuties,
-        occupationHint: ctx.occupationHint,
-        goal: ctx.goal,
-        experience: ctx.experience,
-        focus: ctx.focus,
-        recent: ctx.recentScripts || [],
-        lastGoalId: ctx.lastGoalId,
-      });
-      const current = queues.get(key);
-      if (!current) return;
-      for (const cand of generated) {
-        const v = validateScriptCandidate(cand, {
-          situation,
-          mode,
-          recentAnswers: current.items.map((i) => i.answer).filter(Boolean),
-          recentQuestions: [
-            ...current.items.map((i) => i.question),
-            ...(ctx.recentScripts || []).map((i) => i.question),
-          ].filter(Boolean),
-        });
-        if (!v.ok) continue;
-        if ((ctx.recentScripts || []).some((r) => questionsLookAlike(r.question, cand.question))) continue;
-        if (current.items.length >= 3) break;
-        current.items.push(cand);
-      }
-      while (current.items.length < 2) {
-        current.items.push(stampFallback(pickScript(situation, mode, current.items.length), ctx));
-      }
-    } catch (err) {
-      console.warn("[scriptQueue] prime failed", err.message || err);
-      const current = queues.get(key);
-      if (current && current.items.length === 0) {
-        for (const s of scriptsFor(situation, mode).slice(0, 3)) {
-          current.items.push(stampFallback(s, ctx));
-        }
-      }
-    } finally {
-      const current = queues.get(key);
-      if (current) current.priming = null;
+function contextQueue(userId, situation, mode, ctx) {
+  const key = createHash("sha256").update(JSON.stringify([ctx.goal,ctx.focus,ctx.preferGoal,ctx.pauseKind,ctx.experience,ctx.jobDuties])).digest("hex").slice(0,16);
+  return ensureQueue(userId,situation,mode,ctx.jobTitle,key).q;
+}
+
+// Newest first. Include unrecorded skips, even across changes in coaching focus.
+function history(userId, ctx) {
+  const unique = new Map();
+  for (const item of [...(issued.get(userId)||[]), ...ctx.recentScripts]) {
+    const key = item.answer || item.question;
+    if (key && !unique.has(key)) unique.set(key,item);
+    if (unique.size===6) break;
+  }
+  return [...unique.values()];
+}
+
+function eligible(item, situation, mode, ctx, seen) {
+  return validateScriptCandidate(item,{
+    situation,mode,recentAnswers:seen.map(s=>s.answer),recentQuestions:seen.map(s=>s.question).filter(Boolean),
+  }).ok && (!ctx.preferGoal || goalFitsScript(ctx.preferGoal,item))
+    && (!ctx.pauseKind || phraseBoundary(item.answer)?.kind===ctx.pauseKind);
+}
+
+function fillLocal(q, situation, mode, ctx, recent) {
+  if (q.items.length>=2) return;
+  const pool = scriptsFor(situation,mode);
+  // A limited offline pool may exhaust a specific exercise. Release oldest exclusions first.
+  for (let n=recent.length; n>=Math.min(1,recent.length) && q.items.length<2; n--) {
+    for (const item of pool) {
+      if (q.items.length>=2) break;
+      if (eligible(item,situation,mode,ctx,[...recent.slice(0,n),...q.items])) q.items.push(stampFallback(item,ctx));
     }
-  })();
-  return q.priming;
-}
-
-/**
- * Peek / take next script. Always returns a reviewed fallback if empty.
- */
-export async function nextSpoken(userId, situation, mode, ctx = {}) {
-  const jobs = jobCtx(ctx);
-  const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle, createHash("sha256").update(JSON.stringify([jobs.goal||"",jobs.focus||""])).digest("hex").slice(0,16));
-  await primeQueue(userId, situation, mode, key, q, jobs);
-  if (q.items.length === 0) {
-    q.items.push(stampFallback(pickScript(situation, mode, 0), jobs));
   }
-  const item = q.items.shift();
-  if (q.items.length <= 1) {
-    scheduleRefill(userId, situation, mode, key, q, jobs);
-  }
-  return issueScript(item, jobs);
 }
 
-/**
- * Preload 2–3 without consuming.
- */
-export async function peekQueue(userId, situation, mode, jobTitle = "", ctx = {}) {
-  const jobs = jobCtx({ ...ctx, jobTitle: jobTitle || ctx.jobTitle || ctx.job });
-  const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle, createHash("sha256").update(JSON.stringify([jobs.goal||"",jobs.focus||""])).digest("hex").slice(0,16));
-  await primeQueue(userId, situation, mode, key, q, jobs);
-  return q.items.map((i) => issueScript(i, jobs));
-}
-
-function scheduleRefill(userId, situation, mode, key, q, ctx) {
+function refill(userId,situation,mode,ctx,q) {
   if (q.refill) return q.refill;
-  const generation = ++q.generation;
-  q.refill = (async () => {
+  q.refill = (async()=>{
+    let candidates=[];
     try {
-      const generated = await generateScripts({
-        situation,
-        mode,
-        job: ctx.jobTitle || ctx.job,
-        jobTitle: ctx.jobTitle || ctx.job,
-        jobId: ctx.jobId,
-        jobSource: ctx.jobSource,
-        jobDuties: ctx.jobDuties,
-        occupationHint: ctx.occupationHint,
-        goal: ctx.goal,
-        experience: ctx.experience,
-        focus: ctx.focus,
-        recent: q.items.concat(ctx.recentScripts || []).slice(-6),
-        lastGoalId: ctx.lastGoalId,
-      });
-      const current = queues.get(key);
-      if (!current || current.generation !== generation) return;
-
-      for (const cand of generated) {
-        const v = validateScriptCandidate(cand, {
-          situation,
-          mode,
-          recentAnswers: current.items.map((i) => i.answer).filter(Boolean),
-          recentQuestions: [
-            ...current.items.map((i) => i.question),
-            ...(ctx.recentScripts || []).map((i) => i.question),
-          ].filter(Boolean),
-        });
-        if (!v.ok) continue;
-        if ((ctx.recentScripts || []).some((r) => questionsLookAlike(r.question, cand.question))) continue;
-        if (current.items.length >= 3) break;
-        current.items.push(cand);
-      }
-      while (current.items.length < 2) {
-        current.items.push(stampFallback(pickScript(situation, mode, current.items.length), ctx));
-      }
-    } catch (err) {
-      console.warn("[scriptQueue] refill failed", err.message || err);
-      const current = queues.get(key);
-      if (current && current.items.length < 2) {
-        current.items.push(stampFallback(pickScript(situation, mode, current.items.length), ctx));
-      }
-    } finally {
-      const current = queues.get(key);
-      if (current) current.refill = null;
+      candidates=await generateScripts({...ctx,situation,mode,recent:[...q.items,...history(userId,ctx)]});
+    } catch (error) {
+      console.warn('[scriptQueue] generation failed',error.name);
     }
-  })();
+    const recent=history(userId,ctx);
+    for (const item of candidates) {
+      if (q.items.length>=3) break;
+      if (eligible(item,situation,mode,ctx,[...recent,...q.items])) q.items.push(item);
+    }
+    fillLocal(q,situation,mode,ctx,recent);
+  })().finally(()=>{q.refill=null;});
   return q.refill;
 }
 
-/** Test helper */
+export async function nextSpoken(userId,situation,mode,ctx={}) {
+  const jobs=jobCtx(ctx);
+  const q=contextQueue(userId,situation,mode,jobs);
+  const fresh=item=>eligible(item,situation,mode,jobs,history(userId,jobs));
+  q.items=q.items.filter(fresh);
+  if (!q.items.length) await refill(userId,situation,mode,jobs,q);
+  // Another request can issue a candidate while generation is in flight.
+  const recent=history(userId,jobs);
+  q.items=q.items.filter(fresh);
+  if (!q.items.length) fillLocal(q,situation,mode,jobs,recent);
+  const item=q.items.shift();
+  if (!item) throw new Error('no compatible script');
+  const result=issueScript({...item,id:randomUUID()},jobs);
+  issued.set(userId,[{question:item.question,answer:item.answer,aihubCaseId:item.aihubCaseId},...recent].slice(0,6));
+  if (q.items.length<=1) void refill(userId,situation,mode,jobs,q).catch(err=>console.warn('[scriptQueue]',err.name));
+  return result;
+}
+
+export async function peekQueue(userId,situation,mode,jobTitle="",ctx={}) {
+  const jobs=jobCtx({...ctx,jobTitle:jobTitle||ctx.jobTitle||ctx.job});
+  const q=contextQueue(userId,situation,mode,jobs);
+  const recent=history(userId,jobs);
+  const preview={items:q.items.filter(i=>eligible(i,situation,mode,jobs,recent))};
+  if (!preview.items.length) fillLocal(preview,situation,mode,jobs,recent);
+  return preview.items.map(i=>issueScript(i,jobs));
+}
+
 export function _resetQueues() {
   queues.clear();
+  issued.clear();
 }

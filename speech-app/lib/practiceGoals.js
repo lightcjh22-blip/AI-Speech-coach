@@ -514,6 +514,44 @@ export function attachPracticeGoal(script, opts = {}) {
   return next;
 }
 
+// Use the same occurrence for the on-screen cue and the recording measurement.
+export function bindSemanticTargets(script) {
+  const {answer:text,semanticAnalysis:analysis,practiceGoal:goal}=script;
+  if (script.replayOfTakeId || analysis?.status!=="valid" || !goal || !text) return;
+  const words=scriptEojeols(text);
+  const offsets=[...text.matchAll(/\S+/g)].map(m=>m.index);
+  if (words.length!==offsets.length) return;
+  const target=(w,role,displayText=w.displayText)=>({
+    role,displayText,index:w.index,surfaceText:w.surface,occurrence:occurrenceOf(text,w.surface,w.index)
+  });
+  if (goal.id==="keyword_emphasis") {
+    const letters=s=>s.replace(/[^\p{L}\p{N}]/gu,"").length;
+    const cues=analysis.emphasis.filter(e=>e.priority==="primary" && offsets.includes(e.startIndex)
+      && e.text.split(/\s+/).length<=2 && !/[.!?。！？,]/.test(e.text) && letters(e.text)<=letters(text)*.35);
+    if (!cues.length) return;
+    const first=cues[0], primary=words[offsets.indexOf(first.startIndex)];
+    const comparison=words.find(w=>!w.weak && w.surface!==primary.surface &&
+      !cues.some(e=>offsets[w.index]>=e.startIndex && offsets[w.index]<e.endIndex));
+    if (!comparison) return;
+    goal.targets=[target(primary,"primary",first.text.split(/\s+/)[0]),target(comparison,"comparison")];
+    goal.instruction=instructionFor(goal.id,[{displayText:first.text,role:"primary"}]);
+    script.strengthTargets=strengthTargetsForGoal(goal);
+  } else if (goal.id==="meaningful_pause") {
+    const pauses=analysis.pauses.filter(p=>["recommended","optional"].includes(p.recommendation));
+    const kind=p=>/[.?!。？！]$/.test(text.slice(0,p.boundaryIndex).trimEnd())?"sentence":"clause";
+    const fits=p=>!goal.recommendation || kind(p)===goal.phraseBoundary?.kind;
+    const pause=pauses.find(p=>fits(p)&&p.recommendation==="recommended") || pauses.find(fits);
+    if (!pause) return;
+    const i=offsets.findIndex(n=>n>=pause.boundaryIndex);
+    if (i<1) return;
+    const before=words[i-1], after=words[i];
+    goal.phraseBoundary={beforeSurface:before.surface,afterSurface:after.surface,beforeIndex:i-1,afterIndex:i,kind:kind(pause)};
+    goal.targets=[target(before,"boundary_before"),target(after,"boundary_after")];
+    goal.instruction=`‘${before.surface}’ 뒤에서 잠깐 쉬고 ‘${after.surface}’부터 이어 읽어 보세요.`;
+  } else return;
+  if (goal.recommendation) goal.recommendation.instruction=goal.instruction;
+}
+
 export function strengthTargetsForGoal(goal) {
   if (!goal || goal.id !== "keyword_emphasis") return null;
   const primary = (goal.targets || []).find((t) => t.role === "primary");
