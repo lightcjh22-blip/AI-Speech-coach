@@ -467,7 +467,7 @@ body {
 .chat-header__axes:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .has-new-axes { animation: axis-invitation 4s steps(1,end) infinite; text-decoration: underline; text-underline-offset: .25rem; }
 @keyframes axis-invitation { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .has-new-axes { animation: none; } }
+
 .btn--reset { display: inline-flex; align-items: center; justify-content: center; width: 44px; }
 .composer__status:empty { display: none; }
 
@@ -879,15 +879,7 @@ body.profile-open .atmosphere::after { display: none; }
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
+
 
 /* —— Step-card onboarding —— */
 .screen--onboarding {
@@ -1072,14 +1064,7 @@ body.profile-open .atmosphere::after { display: none; }
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-step.is-enter-active,
-  .onboarding-step.is-leave-active.is-leave-to-left,
-  .onboarding-step.is-leave-active.is-leave-to-right {
-    transition: none;
-    transform: none;
-  }
-}
+
 
 @font-face {
   font-family: "SM순명조";

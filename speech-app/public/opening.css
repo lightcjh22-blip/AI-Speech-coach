@@ -295,17 +295,4 @@ body.is-opening .atmosphere {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .opening.is-live .opening__bg {
-    animation: none;
-  }
 
-  .opening__bg {
-    opacity: 1;
-    transform: none;
-  }
-
-  .opening__glyph {
-    will-change: auto;
-  }
-}

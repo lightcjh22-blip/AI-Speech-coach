@@ -15,7 +15,6 @@
   const countEl = document.getElementById("onboarding-step-count");
   const liveEl = document.getElementById("onboarding-step-live");
   const dots = Array.from(form.querySelectorAll("[data-step-dot]"));
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let index = 0;
   let animating = false;
@@ -167,10 +166,6 @@
 
   function goTo(next, direction) {
     if (next < 0 || next >= steps.length || next === index || animating) return;
-    if (reduceMotion) {
-      showInstant(next);
-      return;
-    }
 
     const current = steps[index];
     const incoming = steps[next];

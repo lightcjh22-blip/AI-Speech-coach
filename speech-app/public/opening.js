@@ -16,7 +16,6 @@
     sloganMs: 750,
     fadeMs: 400,
     audioHandoffMs: 4700,
-    reducedHoldMs: 1000,
     logoFontWaitMs: 1500,
     kvDissolveAtMs: 3800,
     kvDissolveMs: 400,
@@ -84,7 +83,6 @@
   } catch {
     seen = false;
   }
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function applyTimingVars() {
     const map = {
@@ -171,7 +169,7 @@
       opening.setAttribute("aria-hidden", "true");
       setInert(false);
       focusOnboarding();
-    }, reduceMotion ? 0 : OPENING_TIMING.fadeMs);
+    }, OPENING_TIMING.fadeMs);
   }
 
   function dismissImmediately() {
@@ -731,28 +729,6 @@
     if (slogan) slogan.style.opacity = "1";
   }
 
-  function showStaticThenLeave() {
-    opening.classList.add("is-static", "is-slogan");
-    opening.classList.remove("is-armed");
-    placeBars("radar", 1, 0.48);
-    drawRadar(1);
-    const m = marks();
-    applyDissolve(m.radarEnd, 0);
-    if (!keyReady) {
-      svg.querySelectorAll(".opening__spoke, .opening__grid, .opening__shape, .opening__dot, .opening__label").forEach((el) => {
-        el.style.opacity = "1";
-      });
-    }
-    liftRadar(1);
-    setKeyOpacity(keyReady ? OPENING_TIMING.kvOpacityFull : OPENING_TIMING.kvOpacityHidden);
-    bars.forEach((bar) => {
-      bar.style.opacity = "0";
-    });
-    showFinalWord();
-    if (startBtn) startBtn.hidden = true;
-    window.setTimeout(() => finishOpening(), OPENING_TIMING.reducedHoldMs);
-  }
-
   function preloadLogoFont() {
     if (!document.fonts || typeof document.fonts.load !== "function") {
       return Promise.resolve();
@@ -774,21 +750,6 @@
     if (opening.dataset.started === "1") return;
     opening.dataset.started = "1";
     if (startBtn) startBtn.hidden = true;
-    if (reduceMotion) {
-      if (audio) {
-        try {
-          const playResult = audio.play();
-          if (playResult && typeof playResult.catch === "function") playResult.catch(() => {});
-        } catch {
-          /* missing audio stays silent */
-        }
-      }
-      await waitForLogoFont();
-      void logoFontReady;
-      showStaticThenLeave();
-      return;
-    }
-
     let playing = false;
     let playPromise = null;
     if (audio) {
