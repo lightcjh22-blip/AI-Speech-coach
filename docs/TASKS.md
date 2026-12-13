@@ -1,3 +1,5 @@
+2026-12-14 배포 확인: 런타임 11899de366ccbd7bbdd9ad140f7d85cb6b8e23ef(c3d0a66 포함), Railway dc3135f4-3c1a-4c3b-aef2-7afefac045aa SUCCESS. npm test 16개 파일·npm run build 통과. 운영 격리 시험에서 health 200, 화면/API 버전 20261214i, 5개 axisReport 항목, 새 세션 0건, ETRI 진단 경로 404 및 제공자 필드 제거, 실제 대본 semanticStatus=valid, 확인 후 시험 세션 삭제 성공. 실제 사람 녹음·10건 운영 누적·의미적 강조 품질은 이번 검증에 포함하지 않았다. 모델 변경·기존 사용자 데이터 삭제 없음.
+
 ## 2026-12-14 · c3d0a66 배포 전 검토
 
 - 원격 c3d0a66e1e920fab5a62ae63404419ffac259e4a는 기존 88c17b2의 직접 후속 커밋이다. 미커밋 변경 없이 fast-forward 반영했으며 병합 충돌 없음.
