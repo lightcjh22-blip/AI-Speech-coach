@@ -25,11 +25,13 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
       if(address.includes('generativelanguage.googleapis.com')) {
         geminiCalls++;
         const body=JSON.parse(opts.body||await url.clone().text());
-        assert.equal(body.input.length,1);assert.equal(body.input[0].type,'audio');assert.equal(body.input[0].mime_type,'audio/wav');
+        assert.equal(body.input.length,2);assert.equal(body.input[0].type,'text');assert.equal(body.input[1].type,'audio');assert.equal(body.input[1].mime_type,'audio/wav');
+        assert.equal(body.input[1].sample_rate,16000);assert.equal(body.input[1].channels,1);
+        assert.equal(body.input[0].text.includes(expectedTarget)&&Boolean(expectedTarget),false);
         assert.equal(body.store,false);assert.equal(body.system_instruction.includes('차분하고 신뢰감 있게'),false);assert.equal(body.system_instruction.includes('AS센터 수리기사'),false);
-        assert.equal(Buffer.from(body.input[0].data,'base64').subarray(0,4).toString(),'RIFF');
+        assert.equal(Buffer.from(body.input[1].data,'base64').subarray(0,4).toString(),'RIFF');
         if(failGemini)return json({error:{code:403,message:'fixture error'}},403);
-        return json({id:'fixture',status:'completed',steps:[{type:'model_output',content:[{type:'text',text:JSON.stringify(listener)}]}]});
+        return json({id:'fixture',status:'completed',usage:{total_input_tokens:123,input_tokens_by_modality:[{modality:'audio',tokens:100},{modality:'text',tokens:23}]},steps:[{type:'model_output',content:[{type:'text',text:JSON.stringify(listener)}]}]});
       }
       if(address.includes('/audio/transcriptions'))return json({text:script.answer,words:script.answer.split(/\s+/).map((word,i)=>({word,start:i*.08,end:(i+1)*.08}))});
       if(address.includes('/chat/completions')) {
@@ -56,6 +58,7 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
     };
     const first=await send(440,expectedTarget);assert.equal(first.status,200,JSON.stringify(first.data));
     assert.equal(first.data.feedback.listenerImpression.status,'valid');assert.match(first.data.feedback.coachingText,/부드러운/);assert.equal(first.data.speakingProfile.listenerProfile.count,1);
+    assert.equal(first.data.listenerImpression.usage.audio_input_tokens,100);
     const history=await realFetch(base+`/api/history/${session.userId}`,{headers:{Cookie:cookie}}).then(r=>r.json());
     assert.equal(history.takes[0].feedback.impressionCoaching.targetImpression,expectedTarget);assert.equal(geminiCalls,1);
     const duplicate=await send(440,expectedTarget);assert.equal(duplicate.data.takeId,first.data.takeId);assert.equal(geminiCalls,1);
