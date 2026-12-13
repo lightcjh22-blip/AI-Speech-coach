@@ -283,7 +283,7 @@ const GENERIC_JOB_TOKENS = new Set([
 ]);
 
 /** Short tokens that are still job-specific enough to count. */
-const SHORT_SPECIALTY_TOKENS = new Set(["피킹", "구급", "원무", "출고", "학원", "패킹", "수업", "강의"]);
+const SHORT_SPECIALTY_TOKENS = new Set(["피킹", "구급", "원무", "출고", "학원", "패킹", "수업", "강의", "수리", "정비", "고장"]);
 
 /** Strip common Korean case particles so 「바리스타나」「에스프레소를」 match 「바리스타」. */
 const KO_PARTICLE_RE =
@@ -337,6 +337,7 @@ export function expandRelatedJobTokens(jobTitle = "", jobDuties = "") {
   if (/교육|강사|교사|학원|학습/.test(blob)) extra.push("학원", "학습자", "강의", "수업", "학생");
   if (/물류|피킹|출고/.test(blob)) extra.push("물류", "피킹", "물류센터", "출고", "패킹");
   if (/원무|병원\s*접수/.test(blob)) extra.push("원무", "병원", "접수");
+  if (/수리|정비|서비스\s*센터|as\s*센터|a\/s/i.test(blob)) extra.push("수리", "정비", "고장", "서비스센터");
   const seen = new Set(base);
   for (const t of extra) {
     if (!seen.has(t)) {
@@ -468,6 +469,10 @@ export function assessCaseWorkRelevance(row, tokens = [], ctx = {}) {
   }
 
   const jobBlob = `${ctx.jobTitle || ""} ${ctx.jobDuties || ""}`;
+  if (/수리|정비|서비스\s*센터|as\s*센터|a\/s/i.test(jobBlob)) {
+    const repairContext = /(고장|수리|정비|수선)/.test(hay) && /(기계|기기|제품|장비|부품|점검|정비|전자|수리\s*기사)/.test(hay);
+    if (!repairContext) return {relevant:false,score:0,evidence:[],rejectReason:'not_repair_work',tokenHits};
+  }
   // Education hope-job: personal study at a 학원/강의 is not teaching work evidence
   if (/교육|강사|교사|학원|학습/.test(jobBlob)) {
     const teachingRole = /(학생|학습자|가르치|강사|교습|교육생|수강생|수업\s*진행)/.test(hay);
@@ -540,6 +545,10 @@ export function assessCaseWorkRelevance(row, tokens = [], ctx = {}) {
   }
   score += Math.min(3, domainCues.length);
   score += Math.min(1, actionCues.length); // tiny boost only
+  // Prefer questions about the occupation itself over incidental mentions in long answers.
+  const questionText = String(row.question || '').toLowerCase();
+  const questionTerms = [...specificTitleHits, ...specificDutyHits, ...specificExpandedHits].filter(t=>questionText.includes(t));
+  if(questionTerms.length && /(직무|업무|현장|담당|역할|고장|수리|개발자|간호|고객)/.test(questionText)) score += 6;
   if (sideCue) score -= 2;
 
   return {

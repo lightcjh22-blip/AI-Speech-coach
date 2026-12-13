@@ -46,9 +46,10 @@ function listZips(dirs) {
   const found = new Map();
   for (const dir of dirs) {
     if (!dir || !fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir)) {
+    for (const entry of fs.readdirSync(dir, { recursive: true })) {
+      const name = path.basename(entry);
       if (!/^(VL|TL)_.*\.zip$/i.test(name)) continue;
-      const full = path.join(dir, name);
+      const full = path.join(dir, entry);
       const st = fs.statSync(full);
       if (!st.size) continue;
       // Prefer uploads copy when duplicate names exist
@@ -76,7 +77,8 @@ with zipfile.ZipFile(zp) as zf:
         out.append({"__entry__": name, "data": data})
 print(json.dumps(out, ensure_ascii=False))
 `;
-  const res = spawnSync("python3", ["-c", py, zipPath], {
+  const res = spawnSync(process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3'), ["-c", py, zipPath], {
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
     maxBuffer: 256 * 1024 * 1024,
     encoding: "utf8",
   });

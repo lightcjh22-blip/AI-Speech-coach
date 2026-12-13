@@ -6,6 +6,7 @@
 
 import express from "express";
 import multer from "multer";
+import { mountCorpusImport } from './lib/corpusImport.js';
 import path from "node:path";
 import fs from "node:fs/promises";
 import { existsSync, createReadStream } from "node:fs";
@@ -326,6 +327,7 @@ const upload = multer({
 const app = express();
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "1mb" }));
+mountCorpusImport(app);
 
 // Never expose runtime data via the web root
 app.use("/data", (_req, res) => {
