@@ -26,7 +26,7 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
         geminiCalls++;
         const body=JSON.parse(opts.body||await url.clone().text());
         assert.equal(body.input.length,2);assert.equal(body.input[0].type,'text');assert.equal(body.input[1].type,'audio');assert.equal(body.input[1].mime_type,'audio/wav');
-        assert.equal(body.input[1].sample_rate,16000);assert.equal(body.input[1].channels,1);
+        assert.equal(body.input[1].sample_rate,undefined);assert.equal(body.input[1].channels,undefined);
         assert.equal(body.input[0].text.includes(expectedTarget)&&Boolean(expectedTarget),false);
         assert.equal(body.store,false);assert.equal(body.system_instruction.includes('차분하고 신뢰감 있게'),false);assert.equal(body.system_instruction.includes('AS센터 수리기사'),false);
         assert.equal(Buffer.from(body.input[1].data,'base64').subarray(0,4).toString(),'RIFF');
