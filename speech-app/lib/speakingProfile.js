@@ -1,3 +1,4 @@
+import { aggregateImpressions } from './listenerImpression.js';
 /**
  * Recent speaking profile from stored takes.
  * This is a window over evidence, not a new speaking-ability score.
@@ -139,6 +140,8 @@ export function buildSpeakingProfile(takes = [], practiceMode) {
 
   return {
     ...personalized,
+    listenerProfile:aggregateImpressions(takes),
+    latestImpressionCoaching:selected[0]?.impressionCoaching || null,
     measurementDetails: recentMeasurementDetails(takes),
     analysisBlocker: storedAnalysisFailure([...takes].sort((a,b)=>takeTime(b)-takeTime(a))[0])?.message || null,
     scopeNote: PROFILE_SCOPE_NOTE,

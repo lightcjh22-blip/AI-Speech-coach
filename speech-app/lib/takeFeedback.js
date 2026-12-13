@@ -474,6 +474,9 @@ export function buildTakeFeedback(take = {}, opts = {}) {
   }
 
   return {
+    listenerImpression:take.listenerImpression || null,
+    impressionCoaching:take.impressionCoaching || null,
+    impressionComparison:take.impressionComparison || null,
     comparison: comparePractice(take, opts.previousTakes || []),
     coachingText: take.status !== 'failed' && take.coachMode === 'live' ? take.feedbackText || '' : '',
     textComparison: take.alignment?.textComparison || null,

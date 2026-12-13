@@ -168,7 +168,7 @@ export default function HomePage() {
                   />
                 </label>
                 <div id="corpus-hint-wrap" className="field" hidden>
-                  <span className="field__label">직군 대분류</span>
+                  <span className="field__label">검색 대분류(말뭉치 코드)</span>
                   <div
                     id="corpus-hint-options"
                     className="situation-options situation-options--wrap"
@@ -260,7 +260,7 @@ export default function HomePage() {
                     저장됩니다.
                   </li>
                   <li>
-                    STT·TTS·코칭을 위해 ElevenLabs·OpenAI 등 외부 API로 음성이
+                    전사·참고 발화·코칭에는 ElevenLabs·OpenAI를, 목소리 인상 분석을 켠 경우에는 Google Gemini를 사용합니다. 해당 분석을 위해 음성이
                     전송될 수 있습니다. 필수 분석 서비스에 오류가 있으면 평가를 중단합니다.
                   </li>
                   <li>

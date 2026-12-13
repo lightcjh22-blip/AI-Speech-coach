@@ -13,6 +13,7 @@ const MESSAGES = {
   etri_timeout: 'ETRI 발음평가 서비스의 응답 시간이 초과되었습니다.',
   etri_connection: '서버가 ETRI 발음평가 서비스에 연결하지 못했습니다.',
   etri: '서버가 ETRI 발음평가 결과를 정상적으로 받지 못했습니다.',
+  gemini: '서버의 목소리 인상 분석을 완료하지 못했거나 판단할 음성 근거가 부족합니다.',
   coach: '서버에서 코칭 결과를 정상적으로 생성하지 못했습니다.',
   unknown: '서버에서 음성 분석을 완료하지 못했습니다.',
 };
@@ -37,11 +38,13 @@ export function requireAnalysisStage(stage, result, practiceMode = 'read') {
     ok = practiceMode === 'free' || (result?.status === 'skipped' && result.reasonCode === 'disabled_by_configuration') || (result?.status === 'valid' && Number.isFinite(result.rawScore) && result.rawScore >= 1 && result.rawScore <= 5);
     code = `etri_${pronunciationFailureCode(result) || 'unavailable'}`;
   }
+  if (stage === 'gemini') ok = result?.status === 'valid' || (result?.status === 'disabled' && result.reasonCode === 'disabled_by_configuration') || (result?.status === 'skipped' && result.reasonCode === 'not_narration');
   if (stage === 'coach') ok = ['live','rules'].includes(result?.mode) && Boolean(result?.feedbackText?.trim());
   if (!ok) throw new AnalysisError(code);
 }
 
 export function storedAnalysisFailure(take) {
+  if (take?.listenerRequired && take.listenerImpression?.status !== 'valid') return analysisFailure('gemini');
   if (take?.pipelineError) return analysisFailure(take.pipelineError.code);
   if (take?.status === 'failed') return analysisFailure('unknown');
   if (take?.transcriptIsMock || take?.sttProvider === 'mock') return analysisFailure('stt');

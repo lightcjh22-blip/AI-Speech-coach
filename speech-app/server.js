@@ -1,3 +1,6 @@
+import { analyzeListener, geminiEnabled, clearListenerCache } from './lib/geminiAudio.js';
+import { aggregateImpressions, eligibleNarration } from './lib/listenerImpression.js';
+import { analyzeSemantics, summarizeImpressions, impressionComparison } from './lib/impressionCoaching.js';
 /**
  * Speech coaching pipeline API + static UI.
  * Env (never hardcode): ELEVENLABS_API_KEY, OPENAI_API_KEY, ETRI_ACCESS_KEY, ETRI_API_URL
@@ -16,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 import {
+  deleteOwnedTake,
   upsertUser,
   getPriorContext,
   appendTake,
@@ -78,7 +82,8 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261214a";
+const activeUploads = new Set();
+const ASSET_VERSION = "20261214g";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -474,7 +479,8 @@ app.post("/api/scripts/generate", requireSession(), scriptsNextLimiter, async (r
       jobSource: jobs.jobSource,
       jobDuties: jobs.jobDuties || body.jobDuties,
       occupationHint: jobs.occupationHint,
-      goal: body.goal,
+      goal: Object.hasOwn(body,"goal") ? body.goal : user?.profile?.goal || "",
+      focus: buildSpeakingProfile(user?.takes || [],mode).latestImpressionCoaching?.recommendedAction || "",
       experience: body.experience || "신입",
       lastGoalId: lastPracticeGoalId(user),
       recent: recentScriptHints(user),
@@ -524,7 +530,7 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       occupationHint: jobs.occupationHint,
       situation,
       practiceMode,
-      goal: String(body.goal || "").trim().slice(0, 80),
+      goal: String(Object.hasOwn(body,"goal") ? body.goal : existingUser?.profile?.goal || "").trim().slice(0, 80),
       experience: String(body.experience || "").trim().slice(0, 500),
       genderGroup: body.genderGroup === "female" || body.genderGroup === "male"
         ? body.genderGroup
@@ -539,6 +545,7 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
       jobDuties: jobs.jobDuties,
       occupationHint: jobs.occupationHint,
       goal: profile.goal,
+      focus: buildSpeakingProfile(user.takes || [],practiceMode).latestImpressionCoaching?.recommendedAction || "",
       experience: profile.experience,
       lastGoalId: lastPracticeGoalId(user),
       recentScripts: recentScriptHints(user),
@@ -573,6 +580,21 @@ app.post("/api/session/start", sessionStartLimiter, async (req, res) => {
   }
 });
 
+app.delete('/api/takes/:userId/:takeId',requireSession(),async(req,res)=>{
+  try {
+  if(req.params.userId!==req.sessionUserId)return res.status(403).json({error:'forbidden'});
+  const take=await deleteOwnedTake(req.sessionUserId,req.params.takeId);
+  if(!take)return res.status(404).json({error:'not found'});
+  await clearListenerCache(req.sessionUserId);
+  const candidates=[take.wavPath,path.join(TAKES_DIR,`${take.id}_orig${take.originalExt||''}`),...(take.clips||[]).map(c=>path.join(CLIPS_DIR,path.basename(c.url||'')))];
+  for(const candidate of candidates.filter(Boolean)) {
+    const resolved=path.resolve(candidate);
+    if([WAV_DIR,TAKES_DIR,CLIPS_DIR].some(dir=>path.dirname(resolved)===path.resolve(dir)))await safeUnlink(resolved);
+  }
+  res.json({ok:true});
+  } catch {res.status(500).json({error:'delete failed'});}
+});
+
 app.post("/api/session/reset", (req, res) => {
   clearSession(req, res);
   res.json({ ok: true });
@@ -595,7 +617,8 @@ app.post("/api/scripts/next", requireSession(), scriptsNextLimiter, async (req, 
       jobSource: jobs.jobSource,
       jobDuties: jobs.jobDuties || body.jobDuties,
       occupationHint: jobs.occupationHint,
-      goal: body.goal,
+      goal: Object.hasOwn(body,"goal") ? body.goal : user?.profile?.goal || "",
+      focus: buildSpeakingProfile(user?.takes || [],mode).latestImpressionCoaching?.recommendedAction || "",
       experience: body.experience,
       lastGoalId: lastPracticeGoalId(user),
       recentScripts: recentScriptHints(user),
@@ -635,6 +658,7 @@ app.post("/api/scripts/replay", requireSession(), scriptsNextLimiter, async (req
         role: take.situation === "현장" ? "직원" : "지원자",
         jobTitle: take.jobTitle || take.job || null,
         replayOfTakeId: take.id,
+        semanticAnalysis:take.semanticAnalysis || null,
       },
       take.practiceGoal ? { replayGoal: take.practiceGoal } : {}
     );
@@ -662,7 +686,15 @@ app.post('/api/scripts/recommended', requireSession(), scriptsNextLimiter, async
     const current = buildSpeakingProfile(user.takes || [], mode).recommendation;
     if (req.body?.recommendationId !== current.id) return res.status(409).json({ error: 'recommendation changed' });
     if (!dailyBudgetOk(req, res, 'scripts')) return;
-    const source = await nextSpoken(userId, profile.situation || '면접', mode, { ...profile,
+    if(current.practiceSuggestion==='same_script') {
+      const original=await getTake(userId,current.sourceTakeIds?.[0]);
+      if(original) {
+        const script={id:`replay_${original.id}`,situation:original.situation,mode:original.practiceMode,question:original.question,answer:original.scriptText,practiceGoal:original.practiceGoal,semanticAnalysis:original.semanticAnalysis,replayOfTakeId:original.id,jobTitle:original.jobTitle};
+        await rememberIssuedScript(userId,script);
+        return res.json({script,prompt:promptForUi(script),speakingText:speakingText(script)});
+      }
+    }
+    const source = await nextSpoken(userId, profile.situation || '면접', mode, { ...profile, focus:current.instruction,
       lastGoalId: lastPracticeGoalId(user), recentScripts: recentScriptHints(user) });
     const script = applyRecommendation({ ...source, id: `practice_${randomUUID()}`, mode }, current);
     await rememberIssuedScript(userId, script);
@@ -787,6 +819,8 @@ app.post(
   const stages = {};
   const tAll = Date.now();
   let failureRecord = null;
+  let listenerPromise = null;
+  let uploadLock = null;
   let activeStage = "audio";
 
   try {
@@ -840,7 +874,7 @@ app.post(
       jobDuties: req.body.jobDuties || prior.profile?.jobDuties,
     });
     const job = jobs.jobTitle || String(req.body.job || prior.profile?.job || "");
-    const goal = String(req.body.goal || prior.profile?.goal || "");
+    const goal = String(Object.hasOwn(req.body,"goal") ? req.body.goal : prior.profile?.goal || "").trim().slice(0,80);
     const genderGroup =
       req.body.genderGroup === "male" || req.body.genderGroup === "female"
         ? req.body.genderGroup
@@ -862,16 +896,25 @@ app.post(
       });
     }
 
+    const fileBuf = await fs.readFile(uploaded.path);
+    const contentHash = hashContent(fileBuf);
+    const lockKey=`${userId}:${contentHash}`;
+    if(activeUploads.has(lockKey)) {await safeUnlink(uploaded.path);return res.status(409).json({message:'같은 녹음을 이미 분석하고 있어요. 잠시 후 기록에서 확인해 주세요.'});}
+    const duplicate=prior.takes.find(t=>t.contentHash===contentHash && t.status==='complete' && !storedAnalysisFailure(t) && (t.targetImpression??t.goal??'')===goal && t.scriptText===scriptText && t.practiceGoal?.id===practiceGoal?.id && (!geminiEnabled()||practiceMode==='free'||t.listenerImpression?.status==='valid'));
+    if(duplicate) {
+      const history=await listHistory(userId),row=history.takes.find(t=>t.id===duplicate.id);
+      return res.json({...row,takeId:row.id,axes:history.axes,speakingProfile:history.speakingProfile,providers:providerStatus(),nextScript:null,audio:{takeId:row.id,fullUrl:row.hasAudio?`/api/takes/${userId}/${row.id}/audio`:null},reused:true});
+    }
+    uploadLock=lockKey;activeUploads.add(uploadLock);
     // Persist original under takes/
     const origDest = path.join(
       TAKES_DIR,
       `${takeId}_orig${path.extname(uploaded.path) || ".webm"}`
     );
     await fs.copyFile(uploaded.path, origDest);
-    const fileBuf = await fs.readFile(uploaded.path);
-    const contentHash = hashContent(fileBuf);
     failureRecord = { id: takeId, status: 'failed', situation, practiceMode, question, scriptText,
-      scriptId: bound.scriptId || scriptId, practiceGoal, contentHash, sentAt,
+      scriptId: bound.scriptId || scriptId, practiceGoal, contentHash, sentAt, targetImpression: goal,
+      listenerRequired: geminiEnabled() && eligibleNarration({practiceMode,scriptText,practiceGoal}),
       originalExt: path.extname(uploaded.path), job, jobTitle: jobs.jobTitle || job };
 
 
@@ -899,6 +942,7 @@ app.post(
     const scriptHint =
       practiceMode === "free" ? question : scriptText || question;
 
+    listenerPromise = analyzeListener({userId, wavPath:analysisPath, contentHash, take:{practiceMode,scriptText,practiceGoal}});
     // STT + acoustics in parallel when WAV ready
     const tStt = Date.now();
     const tAc = Date.now();
@@ -920,6 +964,8 @@ app.post(
         });
 
     const [sttResult, acousticResult] = await Promise.allSettled([sttPromise, acPromise]);
+    if(acousticResult.status==='fulfilled') Object.assign(failureRecord,{observations:acousticResult.value.observations,durationSec:acousticResult.value.durationSec});
+    if(sttResult.status==='fulfilled') Object.assign(failureRecord,{transcript:sttResult.value.text,words:sttResult.value.words,sttMode:sttResult.value.mode,sttProvider:sttResult.value.provider});
     if (sttResult.status !== 'fulfilled') throw new AnalysisError('stt');
     let stt = sttResult.value;
     requireAnalysisStage('stt', stt);
@@ -989,7 +1035,22 @@ app.post(
     activeStage = 'coach';
     const impressionCompare = actualProsodyEvidence({observations:acoustics.observations, words:stt.words, transcript:stt.text});
 
+    activeStage = 'gemini';
+    const listenerImpression = await listenerPromise;
+    failureRecord.listenerImpression = listenerImpression;
+    stages.gemini = {status:listenerImpression.status,ok:listenerImpression.status==='valid',ms:listenerImpression.elapsedMs||0};
+    requireAnalysisStage('gemini',listenerImpression,practiceMode);
+    activeStage = 'coach';
+    const semanticAnalysis = practiceMode==='free'?null:await analyzeSemantics(scriptText,situation);
+    failureRecord.semanticAnalysis = semanticAnalysis;
+    const previousPractice = prior.takes.find(t=>t.id===bound.replayOfTakeId);
     const coachInput = {
+      targetImpression: goal,
+      currentImpression: listenerImpression,
+      accumulatedImpression: aggregateImpressions(prior.takes),
+      semanticAnalysis,
+      durationSec: acoustics.durationSec,
+      previousPractice: previousPractice ? {scriptText:previousPractice.scriptText,practiceGoal:previousPractice.practiceGoal,listenerImpression:previousPractice.listenerImpression,impressionCoaching:previousPractice.impressionCoaching,feedbackText:previousPractice.feedbackText,observations:previousPractice.observations} : null,
       verifiedCoaching: (() => {
         const take = { id: takeId, status: 'complete', practiceMode, practiceGoal, question, scriptText,
           replayOfTakeId: bound.replayOfTakeId, transcript: stt.text, words: stt.words, alignment,
@@ -1007,7 +1068,7 @@ app.post(
         job: job || "일반",
         jobTitle: jobs.jobTitle || job || "일반",
         situation,
-        goal: practiceGoal?.title || (practiceMode === "free" ? "" : goal),
+        goal,
       },
       script: scriptText,
       question,
@@ -1094,6 +1155,9 @@ app.post(
       observations: acoustics.observations,
       etri,
       impressionCompare,
+      targetImpression: goal, listenerImpression, listenerRequired:failureRecord.listenerRequired, semanticAnalysis,
+      impressionCoaching:coach.impressionCoaching,
+      impressionComparison:impressionComparison({...failureRecord,status:"complete",listenerImpression,replayOfTakeId:bound.replayOfTakeId},prior.takes),
       feedbackText: coach.feedbackText,
       habits: coach.habits,
       clips: clips.map(({ id, url, label, reason, start, end, takeId: tid }) => ({
@@ -1113,6 +1177,11 @@ app.post(
       transcriptIsMock: (stt.provider || stages.stt.provider) === "mock",
     });
 
+    const afterTakes=(await getPriorContext(userId)).takes;
+    if(listenerImpression.status==='valid') {
+      const summary=await summarizeImpressions(afterTakes);
+      if(summary) await updateTakeInPlace(userId,takeId,{impressionSummary:summary});
+    }
     // Keep the next question behind an explicit user choice so this take and the next practice stay separate.
     const nextScript = null;
 
@@ -1135,6 +1204,7 @@ app.post(
         returnObject: etri.returnObject ?? null,
       },
       impressionCompare,
+      listenerImpression, targetImpression:goal, impressionCoaching:coach.impressionCoaching,
       feedbackText: coach.feedbackText,
       habits: coach.habits,
       clips: saved.take.clips,
@@ -1191,6 +1261,7 @@ app.post(
     console.error('[analyze-failed]', JSON.stringify({ takeId, code: failure.code }));
     let recordingSaved = false;
     if (failureRecord) {
+      if(listenerPromise) failureRecord.listenerImpression=await listenerPromise;
       try {
         await appendTake(userId, { ...failureRecord, pipelineError: failure,
           repliedAt: new Date().toISOString(), stages: { ...stages, totalMs: Date.now() - tAll },
@@ -1205,6 +1276,7 @@ app.post(
     }
     res.status(503).json({ error: 'analysis_unavailable', ...failure, takeId, recordingSaved, measurementDetails });
   } finally {
+    if(uploadLock)activeUploads.delete(uploadLock);
     await safeUnlink(uploaded.path);
   }
 });

@@ -166,7 +166,17 @@ export function buildPersonalizedPractice(selected, practiceMode = mode(selected
   const pause = evidence.find(e => e.featureId === 'target_pause');
   const positive = pause.patterns.find(p => p.pattern === 'present' && p.observedCount >= 2);
   const maintain = positive ? `경계를 확인할 수 있는 ${pause.eligibleCount}건 중 ${positive.observedCount}건에서 지정한 위치의 쉼을 확인했어요. 내용을 나누어 말할 때 활용해 보세요.` : null;
-  return { evidence, recommendation, related, maintain };
+  const latest=scoped[0];
+  const coach=latest?.impressionCoaching;
+  const suggested=coach && EXERCISES.find(e=>e.id===coach.exerciseId && e.modes.includes(practiceMode));
+  if(suggested) {
+    Object.assign(recommendation,{id:createHash('sha256').update(JSON.stringify([latest.id,coach])).digest('hex').slice(0,20),
+      exerciseId:suggested.id,goalId:suggested.goalId,title:suggested.title,instruction:coach.recommendedAction,
+      purpose:suggested.purpose,reason:coach.targetDifferences.join(' ')||'이번 녹음에서 확인한 인상과 측정 근거를 함께 고려했어요.',
+      sourceTakeIds:[latest.id],observedTakeIds:[latest.id],eligibleCount:1,observedCount:1,evidenceLevel:'single_observation',reasonCode:'integrated_coaching',
+      targetImpression:coach.targetImpression,practiceSuggestion:coach.practiceSuggestion});
+  }
+  return { evidence, recommendation, related, maintain:coach?.strengths?.join(' ') || maintain };
 }
 
 export function applyRecommendation(script, recommendation) {

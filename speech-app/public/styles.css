@@ -1149,3 +1149,17 @@ body.profile-open .atmosphere::after { display: none; }
 .practice-comparison .msg__actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 
 .profile-analysis-blocker { padding: 1rem; border: 1px solid #9a4d21; border-radius: 12px; background: #fff4cc; color: #633b20; }
+
+/* Stable, wrapping word cloud: no absolute positions or clipping at text zoom. */
+.listener-profile, .listener-card { padding: 1rem; border: 1px solid currentColor; border-radius: 1rem; margin-block: 1rem; overflow-wrap: anywhere; }
+.listener-profile h2,.listener-profile h3,.listener-card h3 { margin-block:.7rem; }
+.impression-cloud { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.65rem; padding:1rem 0; }
+.impression-cloud a { color:inherit; min-height:44px; display:inline-flex; align-items:center; padding:.35rem .55rem; text-align:center; font-weight:650; text-underline-offset:.2em; max-width:100%; }
+.impression-evidence details { margin-block:.6rem; scroll-margin-top:1rem; }
+.impression-evidence summary,.listener-card summary { min-height:44px; cursor:pointer; }
+.pinned-script { flex-shrink:0; padding:.45rem 1rem; background:var(--bg,#102a23); border-bottom:1px solid var(--line); }
+.pinned-script summary { min-height:36px; cursor:pointer; }
+.pinned-script p { max-height:22dvh; overflow:auto; margin:.5rem 0; white-space:pre-wrap; }
+.semantic-pause { color:var(--accent,#dcc962); }
+@media(max-width:420px) { .profile-page-header {padding:.5rem;gap:.3rem;flex-wrap:wrap} .profile-page-header > span {display:none} }
+@media(prefers-reduced-motion:reduce) { .impression-cloud * {animation:none;transition:none} }

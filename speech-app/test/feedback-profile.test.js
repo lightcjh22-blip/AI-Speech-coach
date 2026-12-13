@@ -358,9 +358,9 @@ check("practice card shows readable source disclosure without internal search di
   assert.equal(promptFn.includes("sourceText"), true);
   assert.equal(promptFn.includes("예시 출처"), true);
   assert.equal(promptFn.includes("이번 연습"), true);
-  assert.equal(promptFn.includes("예시 음성 듣기"), true);
-  assert.equal(promptFn.includes("참고 발화 듣기"), false);
-  assert.equal(promptFn.includes("다음 대본"), false);
+  assert.equal(promptFn.includes("예시 음성 듣기"), false);
+  assert.equal(promptFn.includes("참고 발화 듣기"), true);
+  assert.equal(promptFn.includes("다음 대본"), true);
   assert.equal(app.includes("회차 ${"), false);
   assert.equal(app.includes("음절/초"), false);
   assert.equal(app.includes("/5축 열림"), false);

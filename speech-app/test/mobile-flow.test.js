@@ -14,7 +14,7 @@ test('pronunciation failures explain known causes without vendor body or scores'
   }
 });
 
-for (const ok of [true,false]) test(`recording submission ${ok ? 'offers next recommended script' : 'does not advance on failure'}`,async()=>{
+for (const ok of [true,false]) test(`recording submission ${ok ? 'keeps current script until explicit choice' : 'does not advance on failure'}`,async()=>{
   const source=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   const begin=source.indexOf('  async function sendPending()');
   const end=source.indexOf('  async function replayTakeScript',begin);
@@ -23,7 +23,7 @@ for (const ok of [true,false]) test(`recording submission ${ok ? 'offers next re
     pendingBlob:{type:'audio/webm'},profile:{age:'25',job:'서비스',practiceMode:'read'},userId:'test',sending:false,recording:false,
     frozenScript:{id:'issued',answer:'안녕하세요'},currentScript:null,draftBubble:null,speakingProfile:null,
     btnSend:{disabled:false},URL:{createObjectURL(){return 'blob:test';}},FormData:class{append(){}},Date,
-    clearPending(){context.pendingBlob=null;},setStatus(){},setModeBadge(){},renderAxes(){},setMessageTime(){},scrollToBottom(){},
+    updatePinnedScript(){},clearPending(){context.pendingBlob=null;},setStatus(){},setModeBadge(){},renderAxes(){},setMessageTime(){},scrollToBottom(){},
     appendMessage(){return {dataset:{},querySelector(){return {innerHTML:''};},previousElementSibling:null};},
     renderFeedbackCard(){events.push('feedback');return 'feedback';},escapeHtml:String,console:{warn(){}},fetchOpts:{},
     fetch:async()=>({ok,json:async()=>ok?{takeId:'take',speakingProfile:{recommendation:{id:'recommended'}}}:{error:'failed'}}),
@@ -31,6 +31,6 @@ for (const ok of [true,false]) test(`recording submission ${ok ? 'offers next re
   };
   vm.createContext(context);vm.runInContext(source.slice(begin,end),context);
   await context.sendPending();
-  assert.deepEqual(events,ok?['feedback','next-script']:[]);
+  assert.deepEqual(events,ok?['feedback']:[]);
   assert.equal(context.sending,false);
 });

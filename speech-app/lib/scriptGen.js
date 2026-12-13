@@ -1,3 +1,4 @@
+import { RECOMMENDATION_PROMPT } from './impressionPrompts.js';
 /**
  * GPT script generation — separate from coaching feedback.
  * Interview: AI Hub 71592 local search as hint; miss → GPT from hope-job + duties.
@@ -268,7 +269,7 @@ async function liveGenerate(input) {
     ? `로컬 AI Hub 사례 참고(비식별 구조 요약, 원문 복붙·이력 전용 금지): ${JSON.stringify(input.aihubSummary)}`
     : "로컬 AI Hub 사례 없음(miss) — 희망 직무명과 업무 정보로 면접관 질문·지원자 예시 답변 생성. aihub:71592 출처 붙이지 말 것.";
 
-  const system = `당신은 한국어 실무 스피치 연습 대본 작가입니다.
+  const system = RECOMMENDATION_PROMPT + "\n" + `당신은 한국어 실무 스피치 연습 대본 작가입니다.
 규칙:
 - JSON만 출력.
 - 한 호흡에 읽을 1~2문장, 초보자가 소리 내어 읽기 편한 길이.

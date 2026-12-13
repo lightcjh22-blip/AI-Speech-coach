@@ -1,0 +1,84 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createHash,randomUUID} from 'node:crypto';
+import {GoogleGenAI} from '@google/genai';
+import {resolveDataDir} from './dataDir.js';
+import {readPcmWav,detectSilences} from './audio.js';
+import {LISTENER_PROMPT} from './impressionPrompts.js';
+import {LISTENER_SCHEMA,validateImpression,eligibleNarration,IMPRESSION_VERSION} from './listenerImpression.js';
+
+const active=new Map();
+const directory=()=>path.join(resolveDataDir(),'listener-cache');
+export const geminiEnabled=()=>process.env.GEMINI_AUDIO_ENABLED==='true';
+export const geminiModel=()=>process.env.GEMINI_MODEL?.trim()||'gemini-3.5-flash-lite';
+const int=(name,fallback,min,max)=>Math.max(min,Math.min(max,(process.env[name]!==undefined && Number.isFinite(Number(process.env[name])) ? Number(process.env[name]) : fallback)));
+const base=(status,reasonCode)=>({status,reasonCode,provider:'gemini',model:geminiModel(),schemaVersion:'1.0',promptVersion:IMPRESSION_VERSION,vocabularyVersion:IMPRESSION_VERSION,analyzedAt:new Date().toISOString(),keywords:[],limitations:[]});
+async function read(file){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
+async function write(file,data){await fs.mkdir(path.dirname(file),{recursive:true}); const temp=`${file}.${randomUUID()}.tmp`;await fs.writeFile(temp,JSON.stringify(data));await fs.rename(temp,file);}
+let budgetChain=Promise.resolve();
+function reserveBudget(userHash) {
+  const operation=budgetChain.then(async()=>{
+    const file=path.join(directory(),'usage.json');
+    const day=new Date().toISOString().slice(0,10);
+    let data=await read(file); if(data?.day!==day)data={day,total:0,users:{}};
+    if(data.total>=int('GEMINI_AUDIO_DAILY_LIMIT',100,1,10000)||(data.users[userHash]||0)>=int('GEMINI_AUDIO_USER_DAILY_LIMIT',30,1,1000))return false;
+    data.total++;data.users[userHash]=(data.users[userHash]||0)+1;await write(file,data);return true;
+  });budgetChain=operation.catch(()=>{});return operation;
+}
+export async function callGeminiAudio(bytes,{signal}={}) {
+  const client=new GoogleGenAI({apiKey:process.env.GEMINI_API_KEY, httpOptions:{timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000)}});
+  const result=await client.interactions.create({
+    model:geminiModel(),store:false,
+    system_instruction:LISTENER_PROMPT,
+    input:[{type:'audio',data:bytes.toString('base64'),mime_type:'audio/wav'}],
+    response_format:{type:'text',mime_type:'application/json',schema:LISTENER_SCHEMA},
+  },{signal,timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000),maxRetries:0});
+  return {text:result.output_text,usage:result.usage||null};
+}
+
+export async function analyzeListener({userId,wavPath,contentHash,take}, {call=callGeminiAudio}={}) {
+  if(!eligibleNarration(take))return base('skipped','not_narration');
+  if(!geminiEnabled())return base('disabled','disabled_by_configuration');
+  if(!process.env.GEMINI_API_KEY?.trim())return base('failed','missing_key');
+  const owner=createHash('sha256').update(userId).digest('hex');
+  const key=createHash('sha256').update([owner,contentHash,geminiModel(),IMPRESSION_VERSION].join(':')).digest('hex');
+  if(active.has(key))return active.get(key);
+  const job=(async()=>{
+    const file=path.join(directory(),owner,`${key}.json`);
+    const cached=await read(file);
+    if(cached?.status==='valid'||cached?.status==='held')return {...cached,reused:true};
+    // Interrupted requests are never retried on history reads; new explicit sends may retry.
+    const bytes=await fs.readFile(wavPath);
+    if(bytes.length>12*1024*1024 || bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')return base('held','unsupported_audio');
+    const pcm=await readPcmWav(wavPath),silence=detectSilences(pcm.samples,pcm.sampleRate);
+    if(pcm.durationSec<1||pcm.durationSec>180||!silence.valid||silence.speechEnd-silence.speechStart<.8||silence.clippingRatio>.08)return {...base('held','audio_quality'),heldReason:'발성이 너무 짧거나 음성이 없거나 심한 잘림이 있어 인상을 판단하기 어려워요.'};
+    await write(file,{...base('processing',null),contentHash});
+    const started=Date.now(), retries=int('GEMINI_AUDIO_MAX_RETRIES',1,0,1);
+    let result;
+    for(let attempt=0;attempt<=retries;attempt++) {
+      if(!await reserveBudget(owner)){result=base('failed','daily_limit');break;}
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000));
+      try {
+        const response=await Promise.race([call(bytes,{signal:controller.signal}),new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(new Error('listener_timeout')),{once:true}))]);
+        if(typeof response.text!=='string'||response.text.length>40000)throw new Error('invalid_listener_response');
+        result={...base('valid',null),...validateImpression(JSON.parse(response.text)),contentHash,elapsedMs:Date.now()-started,attempts:attempt+1,
+          usage:response.usage ? Object.fromEntries(Object.entries(response.usage).filter(([k,v])=>/token/.test(k)&&typeof v==='number')):null};
+        break;
+      } catch(e) {
+        const transient=[429,500,502,503,504].includes(Number(e.status||e.statusCode));
+        result={...base('failed',controller.signal.aborted?'timeout':e instanceof SyntaxError||e.message==='invalid_listener_response'?'invalid_response':transient?'provider_busy':'provider_error'),elapsedMs:Date.now()-started,attempts:attempt+1};
+        if(!transient||attempt===retries)break;
+      } finally {clearTimeout(timer);}
+    }
+    await write(file,result); return result;
+  })().catch(()=>base('failed','processing_error')).finally(()=>active.delete(key));
+  active.set(key,job);return job;
+}
+
+export async function clearListenerCache(userId) {
+  const owner=createHash('sha256').update(userId).digest('hex');
+  const root=path.resolve(directory()),target=path.resolve(root,owner);
+  if(path.dirname(target)!==root)throw new Error('invalid_cache_path');
+  await fs.rm(target,{recursive:true,force:true});
+}

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * Per user·situation·mode·jobTitle script queues (2–3 candidates).
  * Refill when ≤1 left; coalesce concurrent refills; late results only hit original queue.
@@ -13,12 +14,12 @@ import { attachPracticeGoal, questionsLookAlike } from "./practiceGoals.js";
 /** @type {Map<string, { items: object[], refill: Promise<void>|null, generation: number, priming: Promise<void>|null }>} */
 const queues = new Map();
 
-function keyOf(userId, situation, mode, jobTitle = "") {
-  return `${userId}::${situation}::${mode}::${jobQueueKey(jobTitle)}`;
+function keyOf(userId, situation, mode, jobTitle = "", context = "") {
+  return `${userId}::${situation}::${mode}::${jobQueueKey(jobTitle)}::${context}`;
 }
 
-function ensureQueue(userId, situation, mode, jobTitle = "") {
-  const key = keyOf(userId, situation, mode, jobTitle);
+function ensureQueue(userId, situation, mode, jobTitle = "", context = "") {
+  const key = keyOf(userId, situation, mode, jobTitle, context);
   if (!queues.has(key)) {
     queues.set(key, { items: [], refill: null, generation: 0, priming: null });
   }
@@ -131,7 +132,7 @@ async function primeQueue(userId, situation, mode, key, q, ctx) {
  */
 export async function nextSpoken(userId, situation, mode, ctx = {}) {
   const jobs = jobCtx(ctx);
-  const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle);
+  const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle, createHash("sha256").update(JSON.stringify([jobs.goal||"",jobs.focus||""])).digest("hex").slice(0,16));
   await primeQueue(userId, situation, mode, key, q, jobs);
   if (q.items.length === 0) {
     q.items.push(stampFallback(pickScript(situation, mode, 0), jobs));
@@ -148,7 +149,7 @@ export async function nextSpoken(userId, situation, mode, ctx = {}) {
  */
 export async function peekQueue(userId, situation, mode, jobTitle = "", ctx = {}) {
   const jobs = jobCtx({ ...ctx, jobTitle: jobTitle || ctx.jobTitle || ctx.job });
-  const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle);
+  const { key, q } = ensureQueue(userId, situation, mode, jobs.jobTitle, createHash("sha256").update(JSON.stringify([jobs.goal||"",jobs.focus||""])).digest("hex").slice(0,16));
   await primeQueue(userId, situation, mode, key, q, jobs);
   return q.items.map((i) => issueScript(i, jobs));
 }

@@ -1,3 +1,4 @@
+import { analyzeSemantics } from './impressionCoaching.js';
 /**
  * JSON store: users, takes (isolated), axis unlock state, habit summary.
  */
@@ -37,12 +38,14 @@ async function readStore() {
 }
 
 function scheduleWrite() {
-  writeChain = writeChain
+  writeChain = writeChain.catch(()=>{})
     .then(async () => {
       await ensureDir();
-      await fs.writeFile(STORE_PATH, JSON.stringify(cache, null, 2), "utf8");
+      const temp=STORE_PATH+".tmp";
+      await fs.writeFile(temp, JSON.stringify(cache, null, 2), "utf8");
+      await fs.rename(temp,STORE_PATH);
     })
-    .catch((err) => console.error("[store] write failed", err));
+    ;
   return writeChain;
 }
 
@@ -136,6 +139,10 @@ export async function appendTake(userId, take) {
     jobTitle: take.jobTitle || take.job || null,
     jobSource: take.jobSource || null,
     jobDuties: take.jobDuties || null,
+    targetImpression: take.targetImpression ?? take.goal ?? "",
+    listenerImpression: take.listenerImpression || null, listenerRequired:take.listenerRequired===true,
+    impressionCoaching:take.impressionCoaching || null, impressionComparison:take.impressionComparison || null,
+    semanticAnalysis:take.semanticAnalysis || null, impressionSummary:take.impressionSummary || null,
     goal: take.goal,
     scriptGoal: take.practiceMode === "free" ? "" : take.scriptGoal || take.goal || "",
     practiceGoal: take.practiceGoal || null,
@@ -237,13 +244,27 @@ export async function getTake(userId, takeId) {
   return (user.takes || []).find((t) => t.id === takeId) || null;
 }
 
+export async function deleteOwnedTake(userId,takeId) {
+  const store=await readStore(),user=store.users[userId];
+  const take=user?.takes?.find(t=>t.id===takeId);
+  if(!take)return null;
+  user.takes=user.takes.filter(t=>t.id!==takeId);
+  user.turns=(user.turns||[]).filter(t=>t.id!==takeId);
+  for(const t of user.takes){t.impressionSummary=null;if(t.impressionComparison?.previousTakeId===takeId)t.impressionComparison=null;}
+  user.issuedScripts=(user.issuedScripts||[]).filter(s=>s.replayOfTakeId!==takeId);
+  user.unlockedAxisIds=AXIS_IDS.filter(id=>computeAxes(user.takes).axes[id].unlocked);
+  await scheduleWrite();return take;
+}
+
 export async function rememberIssuedScript(userId, script) {
   if (!userId || !script?.id) return null;
   const store = await readStore();
   const user = store.users[userId];
   if (!user) return null;
   if (!Array.isArray(user.issuedScripts)) user.issuedScripts = [];
+  if(!script.semanticAnalysis && script.mode!=="free") script.semanticAnalysis=await analyzeSemantics(script.answer,script.situation);
   const record = {
+    semanticAnalysis:script.semanticAnalysis || null,
     id: script.id,
     issuedAt: user.issuedScripts.find(item => item.id === script.id)?.issuedAt || new Date().toISOString(),
     situation: script.situation,
@@ -393,6 +414,8 @@ function summarizeTake(t) {
     createdAt: t.createdAt,
     sentAt: t.sentAt || null,
     repliedAt: t.repliedAt || null,
+    targetImpression:t.targetImpression ?? t.goal ?? "", listenerImpression:t.listenerImpression || null,
+    listenerRequired:t.listenerRequired===true, impressionCoaching:t.impressionCoaching || null, impressionComparison:t.impressionComparison || null, semanticAnalysis:t.semanticAnalysis || null,
     goal: t.goal || "",
     scriptGoal: t.practiceMode === "free" ? "" : t.scriptGoal || t.goal || "",
     practiceGoal: t.practiceGoal || null,

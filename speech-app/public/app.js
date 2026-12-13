@@ -45,6 +45,15 @@
   let userId = localStorage.getItem(USER_KEY) || "";
   /** @type {object|null} */
   let currentScript = null;
+  const pinnedScript=document.createElement('details');
+  pinnedScript.className='pinned-script'; pinnedScript.hidden=true;
+  pinnedScript.innerHTML='<summary>이번 대본 펼쳐 보기</summary><p></p>';
+  chat.querySelector('header')?.after(pinnedScript);
+  function updatePinnedScript() {
+    const text=currentScript?.answer || currentScript?.question || '';
+    pinnedScript.hidden=!text;
+    pinnedScript.querySelector('p').innerHTML=semanticScriptHtml(text,currentScript?.semanticAnalysis,currentScript?.practiceGoal);
+  }
   let frozenScript = null;
   let pendingBlob = null;
   let mediaRecorder = null;
@@ -342,7 +351,7 @@
     const refBtn = speaking
       ? `<button type="button" class="btn btn--ghost btn--tiny" data-action="tts" data-text="${escapeHtml(
           speaking
-        )}">예시 음성 듣기</button>`
+        )}">참고 발화 듣기</button>`
       : "";
     const otherLabel = profile?.situation === "현장" ? "다른 대본 보기" : "다른 질문 연습";
     return `
@@ -352,14 +361,14 @@
       <p>${escapeHtml(p.body || script?.question || "")}</p>
       ${
         speaking && !free
-          ? `<p class="msg__label-inline"><strong>읽을 예시 답변</strong></p><p class="msg__script">${scriptWithBreaksHtml(
+          ? `<p class="msg__label-inline"><strong>읽을 예시 답변</strong></p><p class="msg__script">${semanticScriptHtml(
               speaking,
-              goal
+              script?.semanticAnalysis, goal
             )}</p>`
           : `<p class="msg__note">질문에 대해 내 말로 답해 주세요. 아래 문장을 따라 읽을 필요는 없어요.</p>`
       }
       <p class="msg__actions">${refBtn}
-        <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">${otherLabel}</button>
+        <button type="button" class="btn btn--ghost btn--tiny" data-action="next-script">다음 대본</button>
       </p>
       ${hypo}
       <details class="msg__note"><summary>예시 출처</summary><p>${sourceText}</p></details>`;
@@ -453,7 +462,7 @@
       if (profile.displayName) { try { localStorage.setItem("speechCoachDisplayName", profile.displayName); } catch {} }
       userId = data.userId;
       localStorage.setItem(USER_KEY, userId);
-      currentScript = data.script;
+      currentScript = data.script; updatePinnedScript();
       frozenScript = data.script;
       setModeBadge(data.providers);
       renderAxes(data.axes);
@@ -623,6 +632,42 @@
     );
   }
 
+  function listenerCard(result,takeId,coaching,comparison) {
+    if(!result || ['disabled','skipped'].includes(result.status)) return '';
+    if(result.status!=='valid') return '<p role="status">이번 목소리 인상을 확인하지 못했어요. 해당 녹음의 평가는 보류했어요.</p>';
+    return `<section class="listener-card"><h3>이번 목소리가 주는 인상</h3><p class="msg__note">AI가 실제 음성을 듣고 기록한 인상이며 성격이나 능력 점수가 아니에요.</p>
+      <p>${escapeHtml(result.takeSummary || '')}</p>
+      <ul>${(result.keywords||[]).map(k=>`<li><strong>${escapeHtml(k.label)}</strong> · ${escapeHtml(k.observation)}<details><summary>들은 근거</summary>${(k.evidence||[]).map(e=>`<p>${escapeHtml(e.region)}${e.quote ? ` · “${escapeHtml(e.quote)}”` : ''}: ${escapeHtml(e.feature)}</p>`).join('')}</details></li>`).join('')}</ul>
+      ${coaching ? `<h3>${coaching.targetImpression ? '내 목표와 연결한 연습' : '다음에 시도할 행동'}</h3>${coaching.targetImpression ? `<p>목표: ${escapeHtml(coaching.targetImpression)}</p>` : ''}<p>${escapeHtml((coaching.strengths||[]).join(' '))}</p><p>${escapeHtml((coaching.targetDifferences||[]).join(' '))}</p><p><strong>${escapeHtml(coaching.recommendedAction)}</strong></p>
+      ${(coaching.evidenceReferences||[]).map(e=>`<p>${escapeHtml(e.quote)} ${e.span ? `<button type="button" class="btn" data-action="play-span" data-take="${escapeHtml(takeId)}" data-start="${e.span.start}" data-end="${e.span.end}">이 구간 듣기</button>` : `<button type="button" class="btn" data-action="play-full" data-take="${escapeHtml(takeId)}">전체 녹음 듣기</button>`}</p>`).join('')}` : ''}
+      ${comparison ? `<details><summary>재녹음 인상 비교</summary><p>이전에 연습한 행동: ${escapeHtml(comparison.previousAction)}</p><p>이전: ${escapeHtml(comparison.previousSummary)}</p><p>이번: ${escapeHtml(comparison.currentSummary)}</p><p>${escapeHtml(comparison.note)}</p><button type="button" class="btn" data-action="play-takes" data-before="${escapeHtml(comparison.previousTakeId)}" data-take="${escapeHtml(takeId)}">두 녹음 이어 듣기</button></details>` : ''}</section>`;
+  }
+
+  function listenerProfileHtml(profile) {
+    const data=profile.listenerProfile || {count:0,keywords:[]};
+    const coach=profile.latestImpressionCoaching;
+    return `<section class="listener-profile"><h2>내 목소리가 주는 인상</h2><p>${data.count ? `최근 유효 낭독 ${data.count}건 기준 · 최대 10건` : '대본을 읽고 보내면 목소리 인상을 확인할 수 있어요.'}</p>
+      <p class="msg__note">비율은 AI가 해당 인상을 관찰한 녹음의 빈도예요. 인상 강도나 목표 달성률이 아니며, 한 녹음에 여러 인상이 함께 나타날 수 있어요.</p>
+      <div class="impression-cloud" aria-label="인상 키워드와 관찰 비율">${data.keywords.map(k=>`<a href="#impression-${escapeHtml(k.id)}" data-action="impression-keyword" data-keyword="${escapeHtml(k.id)}" style="font-size:${(1+Math.min(1,k.ratio)*.8).toFixed(2)}rem">${escapeHtml(k.label)} ${k.percent}%</a>`).join('')}</div>
+      <h3>누적 청취 소감</h3><p>${escapeHtml(data.summary?.text || (data.count ? '종합 소감을 준비하지 못했어요. 아래 회차별 청취 근거를 확인해 주세요.' : '첫 낭독의 분석을 기다리고 있어요.'))}</p>
+      <div class="impression-evidence">${data.keywords.map(k=>`<details id="impression-${escapeHtml(k.id)}"><summary>${escapeHtml(k.label)} · ${k.count}/${k.denominator}건 (${k.percent}%)</summary><p>${k.needsReview?'새로 관찰된 표현이에요. 표준 어휘 검토 전에도 원래 의미를 보존해 표시해요.':'같은 의미로 검토한 표현을 하나로 묶은 관찰이에요.'}</p><ol>${k.evidence.map(e=>`<li><p>${escapeHtml(e.observation)}</p>${e.evidence.map(v=>`<p>${escapeHtml(v.region)} · ${escapeHtml(v.feature)}</p>`).join('')}${e.hasAudio?`<button type="button" class="btn" data-action="play-full" data-take="${escapeHtml(e.takeId)}">이 녹음 듣기</button>`:''}</li>`).join('')}</ol></details>`).join('')}</div>
+      ${coach ? `<h3>내가 원하는 인상과 다음 연습</h3><p>${escapeHtml(coach.targetImpression || '목표 인상을 정하지 않았어요.')}</p><p>${escapeHtml(coach.strengths.join(' '))}</p><p>${escapeHtml(coach.recommendedAction)}</p><button type="button" class="btn" data-action="start-recommendation" data-recommendation="${escapeHtml(profile.recommendation?.id || '')}">맞춤 연습 시작하기</button>` : ''}</section>`;
+  }
+
+  function semanticScriptHtml(text,analysis,goal) {
+    if(analysis?.status!=='valid') return scriptWithBreaksHtml(text,goal);
+    const emphasis=(analysis.emphasis||[]).filter(e=>text.slice(e.startIndex,e.endIndex)===e.text).sort((a,b)=>a.startIndex-b.startIndex);
+    const pauses=(analysis.pauses||[]).filter(p=>['recommended','optional'].includes(p.recommendation));
+    let html='',i=0;
+    while(i<text.length) {
+      const pause=pauses.find(p=>p.boundaryIndex===i);if(pause)html+=`<span class="semantic-pause" title="${escapeHtml(pause.reason)}"> V </span>`;
+      const e=emphasis.find(e=>e.startIndex===i);
+      if(e) {html+=`<strong title="${escapeHtml(e.reason)}">${escapeHtml(e.text)}</strong>`;i=e.endIndex;}
+      else {html+=escapeHtml(text[i]);i++;}
+    }
+    return html;
+  }
+
   function renderSpeakingProfile(profile) {
     if (!profile) {
       return `<p>아직 프로필을 만들 녹음이 없어요.</p>`;
@@ -659,6 +704,7 @@
       })
       .join("");
     return `
+      ${listenerProfileHtml(profile)}
       <section class="feedback-card speaking-profile">
         <h2 class="feedback-card__title">최근 녹음 진단</h2>
         ${profile.analysisBlocker ? `<p class="profile-analysis-blocker" role="status">${escapeHtml(profile.analysisBlocker)} 해당 녹음은 다섯 항목 모두에 반영하지 않았어요.</p>` : ''}
@@ -678,7 +724,7 @@
         <ul class="profile-items">${items}</ul>
         <details class="profile-history"><summary>프로필에 반영된 녹음 ${profile.recordingCount || 0}건</summary>
           <p>최근 유효 녹음 최대 10건을 사용해요. 실패·모의 분석·중복 파일은 제외하고, 새 녹음이 들어오면 갱신해요.</p>
-          <ol>${(profile.records || []).map(row=>`<li><p>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</p><p>${escapeHtml(row.question || '말하기 연습')}</p>${row.hasAudio ? `<button class="btn" type="button" data-action="play-full" data-take="${escapeHtml(row.id)}">녹음 듣기</button>` : '<span>녹음 원본 없음</span>'}</li>`).join('') || '<li>첫 녹음을 마치면 여기에 기록이 표시돼요.</li>'}</ol></details>
+          <ol>${(profile.records || []).map(row=>`<li><p>${escapeHtml(new Date(row.createdAt).toLocaleString('ko-KR'))}</p><p>${escapeHtml(row.question || '말하기 연습')}</p>${row.hasAudio ? `<button class="btn" type="button" data-action="play-full" data-take="${escapeHtml(row.id)}">녹음 듣기</button>` : '<span>녹음 원본 없음</span>'}<button type="button" class="btn" data-action="delete-take" data-take="${escapeHtml(row.id)}">녹음 삭제</button></li>`).join('') || '<li>첫 녹음을 마치면 여기에 기록이 표시돼요.</li>'}</ol></details>
       </section>
       <section class="profile-measurements" aria-labelledby="measurement-title">
         <h2 id="measurement-title">음성 측정 상세</h2>
@@ -767,7 +813,7 @@
       if (!res.ok) throw new Error('recommendation');
       const data = await res.json();
       if (recording || pendingBlob || sending) return;
-      currentScript = data.script;
+      currentScript = data.script; updatePinnedScript();
       frozenScript = data.script;
       if (!profileScreen.hidden) closeSpeakingProfile();
       appendMessage('ai', scriptPromptHtml(data.script, data.prompt), 'AI 코치 · 추천 연습');
@@ -825,7 +871,7 @@
 
     return `
       <section class="feedback-card">
-        <p class="feedback-card__kicker">이번 연습</p>
+        <p class="feedback-card__kicker">말하기 피드백</p>
         <p class="feedback-card__title">${escapeHtml(fb.title || "이번 연습")}</p>
         ${
           fb.goalWord
@@ -833,6 +879,7 @@
             : ""
         }
         ${notes}
+        ${listenerCard(fb.listenerImpression,takeId,fb.impressionCoaching,fb.impressionComparison)}
         ${fb.textComparison?.status === 'different' ? `<p class="msg__note">${escapeHtml(fb.textComparison.summary)}</p><ul>${fb.textComparison.edits.slice(0,12).map(edit=>`<li>${escapeHtml(edit.script || '(대본에 없음)')} → ${escapeHtml(edit.transcript || '(전사에서 확인 안 됨)')}</li>`).join('')}</ul>` : ''}
         ${fb.coachingText ? `<section class="coach-interpretation"><p class="feedback-card__kicker">이번 말하기 코칭</p>${fb.coachingText.split(/\n+/).filter(Boolean).map(line=>`<p>${escapeHtml(line)}</p>`).join('')}</section>` : ''}
         ${
@@ -1190,7 +1237,6 @@
       sentAt
     );
 
-    let nextRecommendationId = null;
     try {
       const form = new FormData();
       const ext = blob.type.includes("mp4")
@@ -1247,8 +1293,7 @@
       setModeBadge(data.providers);
       renderAxes(data.axes);
       if (data.speakingProfile) speakingProfile = data.speakingProfile;
-      nextRecommendationId = data.speakingProfile?.recommendation?.id || null;
-      currentScript = takeScript;
+      currentScript = takeScript; updatePinnedScript();
       frozenScript = takeScript;
 
       pendingAi.dataset.takeId = data.takeId;
@@ -1270,9 +1315,7 @@
       btnSend.disabled = !pendingBlob;
       scrollToBottom();
     }
-    if (nextRecommendationId) {
-      await startRecommendation(nextRecommendationId);
-    }
+    // Keep this script until the user chooses replay or the next practice.
   }
 
   async function replayTakeScript(takeId) {
@@ -1286,7 +1329,7 @@
       });
       if (!res.ok) throw new Error("replay failed");
       const data = await res.json();
-      currentScript = data.script;
+      currentScript = data.script; updatePinnedScript();
       if (!pendingBlob && !recording) frozenScript = data.script;
       const label =
         data.script?.mode === "free" || profile?.practiceMode === "free"
@@ -1320,7 +1363,7 @@
       });
       if (!res.ok) throw new Error("next failed");
       const data = await res.json();
-      currentScript = data.script;
+      currentScript = data.script; updatePinnedScript();
       if (!pendingBlob && !recording) frozenScript = data.script;
       appendMessage("ai", scriptPromptHtml(data.script, data.prompt), "AI 코치 · 연습");
     } catch (err) {
@@ -1360,6 +1403,18 @@
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const action = btn.getAttribute("data-action");
+    if(action==='impression-keyword') {
+      e.preventDefault();const detail=document.getElementById(`impression-${btn.dataset.keyword}`);
+      if(detail){detail.open=true;detail.scrollIntoView({block:'nearest'});detail.querySelector('summary')?.focus();}return;
+    }
+    if(action==='delete-take') {
+      if(recording||sending||pendingBlob){setStatus('녹음과 전송을 마친 뒤 삭제해 주세요.');return;}
+      if(!window.confirm('이 녹음과 연결된 분석을 삭제할까요? 삭제한 녹음은 복구할 수 없습니다.'))return;
+      fetch(`/api/takes/${encodeURIComponent(userId)}/${encodeURIComponent(btn.dataset.take)}`,{...fetchOpts,method:'DELETE'}).then(async r=>{
+        if(!r.ok)throw new Error('delete');
+        stopTakePlayback();await loadHistoryIntoChat();profileContent.innerHTML=renderSpeakingProfile(speakingProfile);
+      }).catch(()=>setStatus('삭제를 완료하지 못했어요. 잠시 후 다시 확인해 주세요.'));return;
+    }
     if (action === "next-script") fetchNextScript();
     if (action === 'start-recommendation') startRecommendation(btn.getAttribute('data-recommendation'));
     if (action === 'play-takes') playTakePair(btn.getAttribute('data-before'), btn.getAttribute('data-take'));
