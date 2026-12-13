@@ -34,19 +34,22 @@ function reserveBudget(userHash) {
   });budgetChain=operation.catch(()=>{});return operation;
 }
 export async function callGeminiAudio(bytes,{signal}={}) {
-  const client=new GoogleGenAI({apiKey:process.env.GEMINI_API_KEY, httpOptions:{timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000)}});
-  const result=await client.interactions.create({
-    model:geminiModel(),store:false,
-    system_instruction:LISTENER_PROMPT+'\n청취 판정 보충: quality.sufficientEvidence는 말하기 실력이 아니라 들리는 음성 근거의 충분성입니다. 더듬음, 머뭇거림, 일정한 템포, 단조로움, 작은 표현 변화, 틀린 대사 자체는 held 사유가 아닙니다. 이런 발화도 실제로 들리는 특징을 관찰하세요. 약한 생활 소음이나 휴대폰 음질만으로 보류하지 말고, 음성을 판단하기 어렵게 가릴 때만 보류하세요. 별도 대본·전사·목표를 받지 않는 독립 청취이므로 그 정보가 없다는 이유로 보류하지 마세요. 한 특징이라도 근거가 충분하면 valid로 반환하고 다른 특징은 limitations로 제한하세요. valid이면 heldReason은 null, keywords는 근거 있는 항목만 제공합니다. 실제 무음·심한 왜곡·음성 근거 부족은 여전히 held이며 성공으로 바꾸지 않습니다.',
-    input:[{type:'text',text:'첨부한 오디오를 직접 듣고 시스템의 청취 기준에 따라 이 녹음의 관찰 결과를 JSON으로 반환하세요.'},{type:'audio',data:bytes.toString('base64'),mime_type:'audio/wav'}],
-    response_format:{type:'text',mime_type:'application/json',schema:LISTENER_SCHEMA},
-  },{signal,timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000),maxRetries:0});
-  const usage=result.usage?{...Object.fromEntries(Object.entries(result.usage).filter(([key,value])=>/token/.test(key)&&typeof value==='number'))}:null;
-  if(usage&&Array.isArray(result.usage.input_tokens_by_modality)){
-    usage.audio_input_tokens=result.usage.input_tokens_by_modality.filter(x=>String(x.modality).toLowerCase()==='audio').reduce((sum,x)=>sum+(Number.isFinite(x.tokens)?x.tokens:0),0);
-    usage.text_input_tokens=result.usage.input_tokens_by_modality.filter(x=>String(x.modality).toLowerCase()==='text').reduce((sum,x)=>sum+(Number.isFinite(x.tokens)?x.tokens:0),0);
+  const client=new GoogleGenAI({apiKey:process.env.GEMINI_API_KEY, httpOptions:{timeout:int('GEMINI_AUDIO_TIMEOUT_MS',20000,1000,60000),retryOptions:{attempts:1}}});
+  const result=await client.models.generateContent({
+    model:geminiModel(),
+    contents:[{role:'user',parts:[{inlineData:{data:bytes.toString('base64'),mimeType:'audio/wav'}},{text:'첨부한 오디오를 직접 듣고 시스템의 청취 기준에 따라 이 녹음의 관찰 결과를 JSON으로 반환하세요.'}]}],
+    config:{abortSignal:signal,
+    systemInstruction:LISTENER_PROMPT+'\n청취 판정 보충: quality.sufficientEvidence는 말하기 실력이 아니라 들리는 음성 근거의 충분성입니다. 더듬음, 머뭇거림, 일정한 템포, 단조로움, 작은 표현 변화, 틀린 대사 자체는 held 사유가 아닙니다. 이런 발화도 실제로 들리는 특징을 관찰하세요. 약한 생활 소음이나 휴대폰 음질만으로 보류하지 말고, 음성을 판단하기 어렵게 가릴 때만 보류하세요. 별도 대본·전사·목표를 받지 않는 독립 청취이므로 그 정보가 없다는 이유로 보류하지 마세요. 한 특징이라도 근거가 충분하면 valid로 반환하고 다른 특징은 limitations로 제한하세요. valid이면 heldReason은 null, keywords는 근거 있는 항목만 제공합니다. 실제 무음·심한 왜곡·음성 근거 부족은 여전히 held이며 성공으로 바꾸지 않습니다.',
+    responseMimeType:'application/json',responseJsonSchema:LISTENER_SCHEMA,
+    }
+  });
+  const metadata=result.usageMetadata;
+  const usage=metadata?{total_input_tokens:metadata.promptTokenCount||0,total_output_tokens:metadata.candidatesTokenCount||0}:null;
+  if(usage&&Array.isArray(metadata.promptTokensDetails)){
+    usage.audio_input_tokens=metadata.promptTokensDetails.filter(x=>String(x.modality).toLowerCase()==='audio').reduce((sum,x)=>sum+(Number.isFinite(x.tokenCount)?x.tokenCount:0),0);
+    usage.text_input_tokens=metadata.promptTokensDetails.filter(x=>String(x.modality).toLowerCase()==='text').reduce((sum,x)=>sum+(Number.isFinite(x.tokenCount)?x.tokenCount:0),0);
   }
-  return {text:result.output_text,usage};
+  return {text:result.text,usage};
 }
 
 export async function analyzeListener({userId,wavPath,contentHash,take}, {call=callGeminiAudio}={}) {

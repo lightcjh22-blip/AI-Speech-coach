@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { LISTENER_PROMPT } from './impressionPrompts.js';
 import { storedAnalysisFailure } from './analysisFailure.js';
 
-export const IMPRESSION_VERSION = '1.2';
+export const IMPRESSION_VERSION = '1.3';
 const categories = ['voice','delivery','emotional','interpersonal'];
 const labels = [...new Set([...LISTENER_PROMPT.matchAll(/\*\*[^*]+\*\* ([^\n]+)/g)].flatMap(m => m[1].split(',').map(s => s.trim())))];
 const aliases = {'친근감 있는':'친근한','활기가 느껴지는':'활기찬','믿음이 가는':'신뢰감 있는'};

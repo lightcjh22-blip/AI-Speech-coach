@@ -25,13 +25,15 @@ test('HTTP audio → Gemini SDK → GPT → saved feedback/profile; failure excl
       if(address.includes('generativelanguage.googleapis.com')) {
         geminiCalls++;
         const body=JSON.parse(opts.body||await url.clone().text());
-        assert.equal(body.input.length,2);assert.equal(body.input[0].type,'text');assert.equal(body.input[1].type,'audio');assert.equal(body.input[1].mime_type,'audio/wav');
-        assert.equal(body.input[1].sample_rate,undefined);assert.equal(body.input[1].channels,undefined);
-        assert.equal(body.input[0].text.includes(expectedTarget)&&Boolean(expectedTarget),false);
-        assert.equal(body.store,false);assert.equal(body.system_instruction.includes('차분하고 신뢰감 있게'),false);assert.equal(body.system_instruction.includes('AS센터 수리기사'),false);
-        assert.equal(Buffer.from(body.input[1].data,'base64').subarray(0,4).toString(),'RIFF');
+        assert.ok(address.includes(':generateContent'));
+        const parts=body.contents[0].parts;
+        assert.equal(body.contents[0].role,'user');assert.equal(parts[0].inlineData.mimeType,'audio/wav');
+        assert.equal(parts[1].text.includes(expectedTarget)&&Boolean(expectedTarget),false);
+        const instruction=JSON.stringify(body.systemInstruction);
+        assert.equal(instruction.includes('차분하고 신뢰감 있게'),false);assert.equal(instruction.includes('AS센터 수리기사'),false);
+        assert.equal(Buffer.from(parts[0].inlineData.data,'base64').subarray(0,4).toString(),'RIFF');
         if(failGemini)return json({error:{code:403,message:'fixture error'}},403);
-        return json({id:'fixture',status:'completed',usage:{total_input_tokens:123,input_tokens_by_modality:[{modality:'audio',tokens:100},{modality:'text',tokens:23}]},steps:[{type:'model_output',content:[{type:'text',text:JSON.stringify(listener)}]}]});
+        return json({usageMetadata:{promptTokenCount:123,promptTokensDetails:[{modality:'AUDIO',tokenCount:100},{modality:'TEXT',tokenCount:23}]},candidates:[{content:{role:'model',parts:[{text:JSON.stringify(listener)}]}}]});
       }
       if(address.includes('/audio/transcriptions'))return json({text:script.answer,words:script.answer.split(/\s+/).map((word,i)=>({word,start:i*.08,end:(i+1)*.08}))});
       if(address.includes('/chat/completions')) {
