@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {validateImpression,aggregateImpressions,verifiedQuoteSpan} from '../lib/listenerImpression.js';
 import {analyzeListener,callGeminiAudio,listenerErrorDiagnostic} from '../lib/geminiAudio.js';
-import {validateSemantics,validateImpressionCoaching,summarizeImpressions,groundSemanticOffsets} from '../lib/impressionCoaching.js';
+import {validateSemantics,validateImpressionCoaching,summarizeImpressions,groundSemanticOffsets,semanticRequest,resolveSemanticBoundaries} from '../lib/impressionCoaching.js';
 import {requireAnalysisStage} from '../lib/analysisFailure.js';
 import {computeAxes} from '../lib/axes.js';
 import {coachResponseFormat} from '../lib/coach.js';
@@ -62,6 +62,16 @@ test('semantic grounding repairs only unique verbatim Korean phrases',()=>{
   const grounded=validateSemantics(groundSemanticOffsets(x,text),text);
   assert.equal(grounded.emphasis[0].startIndex,6);assert.equal(grounded.pauses[0].boundaryIndex,5);
   assert.throws(()=>validateSemantics(groundSemanticOffsets({...x,pauses:[],emphasis:[{...x.emphasis[0],text:'확인',startIndex:1,endIndex:3}]},'확인하고 확인하겠습니다.'),'확인하고 확인하겠습니다.'));
+});
+test('pause choices resolve to server-owned verbatim boundaries, including punctuation',()=>{
+  const text='먼저 듣고, 정확히 안내하겠습니다.';
+  const {pauseCandidates}=semanticRequest(text);
+  const selected=pauseCandidates.find(p=>p.beforeText.endsWith('듣고,'));
+  const raw={speechIntent:'안내',coreMessage:'정확히 안내',emphasis:[],pauses:[{boundaryId:selected.boundaryId,type:'transition',recommendation:'optional',reason:'다음 행동 안내',alternativeBoundaryIds:[]}]};
+  const result=validateSemantics(resolveSemanticBoundaries(raw,pauseCandidates),text);
+  assert.equal(result.pauses[0].boundaryIndex,6);
+  assert.equal(result.pauses[0].beforeText,'먼저 듣고,');
+  assert.throws(()=>resolveSemanticBoundaries({...raw,pauses:[{...raw.pauses[0],boundaryId:'invented'}]},pauseCandidates));
 });
 test('coaching stores actual target separately; summary signature reuses without calls',async()=>{
   const c=validateImpressionCoaching({strengths:['첫인사가 부드러워요.'],targetDifferences:['안내 경계를 더 나눠 보세요.'],recommendedAction:'확인하고 뒤에서 잠깐 쉬어 보세요.',practiceSuggestion:'same_script',exerciseId:'pause_actions',evidenceQuotes:['확인하고']},{targetImpression:'차분하게',practiceMode:'read',words:[],durationSec:2});

@@ -22,9 +22,25 @@ const pending=new Map();
 const textSchema={type:'string'},indexSchema={type:'integer'};
 const listSchema=items=>({type:'array',items});
 const objSchema=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
-const SEMANTIC_SCHEMA=objSchema({speechIntent:textSchema,coreMessage:textSchema,
-  emphasis:listSchema(objSchema({text:textSchema,startIndex:indexSchema,endIndex:indexSchema,priority:{type:'string',enum:['primary','secondary']},semanticRole:textSchema,reason:textSchema,alternatives:listSchema(textSchema)})),
-  pauses:listSchema(objSchema({boundaryIndex:indexSchema,beforeText:textSchema,afterText:textSchema,type:{type:'string',enum:['semantic_boundary','attention','transition','enumeration','breathing']},recommendation:{type:'string',enum:['recommended','optional','allowed','discouraged']},reason:textSchema,alternativeBoundaries:listSchema(indexSchema)}))});
+export function semanticRequest(text) {
+  const pauseCandidates=[...text.matchAll(/\s+/g)].filter(m=>m.index>0&&m.index+m[0].length<text.length).map(m=>({boundaryId:`boundary_${m.index}`,boundaryIndex:m.index,beforeText:text.slice(0,m.index).trimEnd().slice(-40),afterText:text.slice(m.index).trimStart().slice(0,40)}));
+  const ids={type:'string',enum:pauseCandidates.length?pauseCandidates.map(p=>p.boundaryId):['none']};
+  const schema=objSchema({speechIntent:textSchema,coreMessage:textSchema,
+    emphasis:listSchema(objSchema({text:textSchema,startIndex:indexSchema,endIndex:indexSchema,priority:{type:'string',enum:['primary','secondary']},semanticRole:textSchema,reason:textSchema,alternatives:listSchema(textSchema)})),
+    pauses:listSchema(objSchema({boundaryId:ids,type:{type:'string',enum:['semantic_boundary','attention','transition','enumeration','breathing']},recommendation:{type:'string',enum:['recommended','optional','allowed','discouraged']},reason:textSchema,alternativeBoundaryIds:listSchema(ids)}))});
+  return {pauseCandidates,schema};
+}
+export function resolveSemanticBoundaries(value,candidates) {
+  if(!Array.isArray(value?.pauses))return value;
+  return {...value,pauses:value.pauses.map(p=>{
+    const match=candidates.find(c=>c.boundaryId===p.boundaryId);
+    if(!match)throw new Error('invalid_pause');
+    const alternativeBoundaries=(p.alternativeBoundaryIds||[]).map(id=>{
+      const candidate=candidates.find(c=>c.boundaryId===id);if(!candidate)throw new Error('invalid_pause');return candidate.boundaryIndex;
+    });
+    return {boundaryIndex:match.boundaryIndex,beforeText:match.beforeText,afterText:match.afterText,type:p.type,recommendation:p.recommendation,reason:p.reason,alternativeBoundaries};
+  })};
+}
 // Models can miscount Korean character offsets. Recover only unique verbatim
 // text matches; repeated/ambiguous phrases still fail validation.
 export function groundSemanticOffsets(value,text) {
@@ -50,7 +66,9 @@ export async function analyzeSemantics(script,situation,{call=gptJson}={}) {
     const file=path.join(resolveDataDir(),'semantics',`${key}.json`);
     try{return validateSemantics(JSON.parse(await fs.readFile(file,'utf8')),script);}catch{}
     try {
-      const value=validateSemantics(groundSemanticOffsets(await call(SEMANTIC_PROMPT+'\n위치는 원문 UTF-16 인덱스입니다. text, beforeText, afterText는 원문에서 그대로 인용하세요. 대안이 없으면 빈 배열을 반환하세요.',{script,situation},SEMANTIC_SCHEMA),script),script);
+      const {pauseCandidates,schema}=semanticRequest(script);
+      const raw=await call(SEMANTIC_PROMPT+'\n강조 위치는 원문 UTF-16 인덱스이며 text는 원문 그대로 인용하세요. 휴지는 서버 제공 pauseCandidates 중 실제 의미에 맞는 boundaryId를 선택하세요. 출력 스키마에서는 boundaryIndex/beforeText/afterText 대신 boundaryId, alternativeBoundaries 대신 alternativeBoundaryIds를 반환합니다. 서버가 원문 위치로 복원합니다. 후보가 없거나 불필요한 쉼은 빈 배열을 반환하세요. 핵심 강조 1~4개와 휴지 0~3개로 간결히 분석하세요.',{script,situation,pauseCandidates},schema);
+      const value=validateSemantics(groundSemanticOffsets(resolveSemanticBoundaries(raw,pauseCandidates),script),script);
       await fs.mkdir(path.dirname(file),{recursive:true});const tmp=file+'.'+randomUUID()+'.tmp';await fs.writeFile(tmp,JSON.stringify(value));await fs.rename(tmp,file);return value;
     }catch(error){return {status:'held',version:'1.0',reasonCode:error.name==='TimeoutError'?'timeout':['invalid_semantics','invalid_emphasis','invalid_pause','llm_unavailable'].includes(error.message)?error.message:error instanceof SyntaxError?'invalid_json':'processing_error',httpStatus:Number.isInteger(error.status)?error.status:null,emphasis:[],pauses:[]};}
   })().finally(()=>pending.delete(key));pending.set(key,work);return work;
