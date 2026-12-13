@@ -78,7 +78,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261213s";
+const ASSET_VERSION = "20261214a";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");

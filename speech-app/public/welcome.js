@@ -79,6 +79,11 @@
     if (!name) { error.textContent = '불러드릴 이름을 입력해 주세요.'; input.focus(); return; }
     nameField.value = name;
     try { localStorage.setItem(KEY,name); } catch {}
+    // Forced replay applies only to this onboarding visit, not subsequent refreshes.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('opening');
+    url.searchParams.delete('welcome');
+    window.history.replaceState(window.history.state, '', url.href);
     welcome.hidden = true;
     onboarding.hidden = false;
     document.body.classList.remove('welcome-open');

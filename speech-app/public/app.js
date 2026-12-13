@@ -26,7 +26,7 @@
   profileScreen.className = 'screen screen--profile';
   profileScreen.hidden = true;
   profileScreen.setAttribute('aria-labelledby','speaking-profile-title');
-  profileScreen.innerHTML = `<header class="profile-page-header"><button type="button" id="btn-profile-back" class="btn" aria-label="코치 대화로 돌아가기">← 대화로</button><span>말결 · 내 말하기</span></header>
+  profileScreen.innerHTML = `<header class="profile-page-header"><button type="button" id="btn-profile-back" class="btn" aria-label="코치 대화로 돌아가기">← 대화로</button><span>말결 · 내 말하기</span><button type="button" id="btn-profile-restart" class="btn" aria-label="초기화: 오프닝부터 다시 시작" title="녹음 기록은 보존하고 오프닝부터 다시 시작합니다">↻ 초기화</button></header>
     <div class="profile-page-scroll"><div class="profile-page-intro"><p class="profile-eyebrow">나의 말하기 기록</p><h1 id="speaking-profile-title" tabindex="-1">내 말하기 프로필</h1><p id="profile-window-note"></p></div>
     <section class="profile-chart-card" aria-labelledby="profile-chart-title"><h2 id="profile-chart-title">다섯 항목의 관찰 근거</h2><p class="profile-chart-note">최근 녹음 중 분석 근거가 있는 건수를 보여줘요. 실력 점수나 순위가 아니에요.</p><div id="profile-radar-slot"></div><p id="profile-axis-detail" class="profile-axis-detail" aria-live="polite">항목을 누르면 관찰 기준과 근거를 볼 수 있어요.</p></section>
     <div id="profile-content"></div></div>
@@ -499,6 +499,20 @@
     onboarding.hidden = false;
     setStatus("");
     // Navigation back to settings must retain the session and its accumulated recordings.
+  }
+
+  function restartFromOpening() {
+    if (recording || pendingBlob || sending) {
+      setStatus('준비 중인 녹음과 분석을 마친 뒤 초기화해 주세요.');
+      return;
+    }
+    stopTakePlayback();
+    // Reload resets animation timers and onboarding steps, without deleting identity or takes.
+    const url = new URL(window.location.href);
+    url.searchParams.set('opening', '1');
+    url.searchParams.set('welcome', '1');
+    url.hash = '';
+    window.location.assign(url.href);
   }
 
   function pickMimeType() {
@@ -1475,6 +1489,7 @@
   btnSpeakingProfile?.addEventListener("click", showSpeakingProfile);
   axesSummary.addEventListener('click', showSpeakingProfile);
   document.getElementById('btn-profile-back').addEventListener('click', closeSpeakingProfile);
+  document.getElementById('btn-profile-restart').addEventListener('click', restartFromOpening);
   document.addEventListener('keydown',event=>{if(event.key==='Escape' && !profileScreen.hidden) closeSpeakingProfile();});
   btnRecord.addEventListener("click", () => {
     if (recording) stopRecording(false);
