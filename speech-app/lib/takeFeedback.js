@@ -279,10 +279,8 @@ export function buildTakeFeedback(take = {}, opts = {}) {
     : reading
       ? "이번 대본 읽기"
       : "이번 면접 답변";
+  const title = practiceTitle;
   const when = formatRecordingWhen(take.createdAt);
-  const title = opts.restored && when
-    ? `${when} · ${goal?.title || (reading ? "대본 읽기" : "면접 답변")}`
-    : practiceTitle;
 
   const mock = isMockSttTake(take);
   const failed = take.status === "failed";

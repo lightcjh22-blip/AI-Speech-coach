@@ -318,7 +318,7 @@
     const p = prompt || {};
     const speaking = p.speaking || script?.answer || "";
     const goal = script?.practiceGoal || null;
-    const free = script?.mode === "free" || profile?.practiceMode === "free";
+    const free = (script?.mode || profile?.practiceMode) === "free";
     const hypo = script?.hypothetical
       ? `<p class="msg__note">가정형/예시 답변입니다. 없는 경력을 사실처럼 말하지 마세요.</p>`
       : "";
@@ -335,6 +335,7 @@
     const corpusUsed = script?.corpus === 'aihub:71592' && Boolean(script?.aihubCaseId || script?.searchSource?.caseId);
     const sourceText = corpusUsed
       ? (script?.generationSource === 'aihub_local' ? 'AI-Hub 면접 사례를 바탕으로 구성한 연습입니다.' : 'AI-Hub 면접 사례를 참고해 구성한 예시입니다. 원문 그대로의 답변은 아닙니다.')
+      : !script?.source ? '이전 연습 기록입니다. 생성 당시 출처 정보가 저장되어 있지 않습니다.'
       : script?.source === 'gpt' && !script?.commonPractice
         ? '직무 정보를 바탕으로 AI가 만든 예시입니다. AI-Hub 면접 말뭉치는 참조하지 않았습니다.'
         : '기본 연습용 예시입니다. 해당 직무의 실제 면접 답변은 아닙니다.';
@@ -768,11 +769,6 @@
             ? `<p class="feedback-card__goal-word">목표 단어: ${escapeHtml(fb.goalWord)}</p>`
             : ""
         }
-        ${
-          fb.when
-            ? `<p class="feedback-card__when">녹음 시간 ${escapeHtml(fb.when)}</p>`
-            : ""
-        }
         ${notes}
         ${
           observed
@@ -820,7 +816,7 @@
         }
         ${
           fb.showDetails
-            ? `<details class="feedback-card__details"><summary>내가 말한 내용 보기</summary>${details}</details>`
+            ? `<details class="feedback-card__details"><summary>내가 말한 내용 보기</summary>${fb.when ? `<p class="msg__note">녹음 시간 ${escapeHtml(fb.when)}</p>` : ''}${details}</details>`
             : ""
         }
         <p class="msg__actions">
@@ -844,38 +840,37 @@
       const hist = await res.json();
       renderAxes(hist.axes);
       speakingProfile = hist.speakingProfile || speakingProfile;
-      const takes = Array.isArray(hist.takes) ? hist.takes.slice(-5) : [];
+      const takes = Array.isArray(hist.takes) ? hist.takes : [];
+      const scripts = Array.isArray(hist.scripts) ? hist.scripts : [];
+      const events = scripts.filter(script => script.id !== currentScript?.id)
+        .map(script => ({kind:'script',time:script.issuedAt,script}));
+      const knownScripts = new Set(scripts.map(script=>script.id));
       for (const t of takes) {
-        if (t.hasAudio) {
-          takeAudio.set(t.id, `/api/takes/${userId}/${t.id}/audio`);
+        if (t.hasAudio) takeAudio.set(t.id, `/api/takes/${userId}/${t.id}/audio`);
+        if (t.scriptText && !knownScripts.has(t.scriptId || t.id)) {
+          knownScripts.add(t.scriptId || t.id);
+          events.push({kind:'script',time:t.sentAt || t.createdAt,script:{id:t.scriptId || t.id,
+            mode:t.practiceMode,question:t.question,answer:t.scriptText,practiceGoal:t.practiceGoal}});
         }
-        if (t.sentAt) {
-          appendMessage(
-            "user",
-            t.hasAudio
-              ? `<p>음성 메시지</p><audio controls preload="metadata" src="/api/takes/${encodeURIComponent(
-                  userId
-                )}/${encodeURIComponent(t.id)}/audio"></audio>`
-              : `<p>보낸 녹음</p><p class="msg__note">이 회차의 녹음 파일이 남아 있지 않아 다시 들을 수 없어요.</p>`,
-            "나",
-            t.id,
-            t.sentAt
-          );
+        if (t.sentAt) events.push({kind:'sent',time:t.sentAt,t});
+        events.push({kind:'feedback',time:t.repliedAt || t.createdAt,t});
+      }
+      events.sort((a,b)=>(Date.parse(a.time)||0)-(Date.parse(b.time)||0));
+      for (const event of events) {
+        const t = event.t;
+        if (event.kind === 'script') {
+          appendMessage('ai',scriptPromptHtml(event.script), 'AI 코치 · 연습',null,event.time);
+        } else if (event.kind === 'sent') {
+          appendMessage('user',t.hasAudio
+            ? `<p>음성 메시지</p><audio controls preload="none" src="/api/takes/${encodeURIComponent(userId)}/${encodeURIComponent(t.id)}/audio"></audio>`
+            : '<p>보낸 녹음</p><p class="msg__note">녹음 원본이 남아 있지 않아요.</p>', '나',t.id,event.time);
+        } else if (t.pipelineError) {
+          appendMessage('ai',`<p>${escapeHtml(t.pipelineError.message)}</p>`, '시스템 안내',t.id,event.time);
+        } else {
+          appendMessage('ai',renderFeedbackCard({...t,takeId:t.id,
+            audio:t.hasAudio ? {takeId:t.id,fullUrl:`/api/takes/${userId}/${t.id}/audio`} : null}),
+            '지난 연습',t.id,event.time);
         }
-        appendMessage(
-          "ai",
-          renderFeedbackCard({
-            takeId: t.id,
-            createdAt: t.createdAt,
-            feedback: t.feedback,
-            audio: t.hasAudio
-              ? { takeId: t.id, fullUrl: `/api/takes/${userId}/${t.id}/audio` }
-              : null,
-          }),
-          "지난 연습",
-          t.id,
-          t.repliedAt || t.createdAt
-        );
       }
       // Habit summary stays stored. The history screen uses practice feedback, not raw habit codes.
     } catch {
@@ -903,13 +898,13 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setStatus(
-          data.reason || data.error || `재분석 실패 (${res.status})`,
+          data.message || '서버에서 재분석을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
           false
         );
         appendMessage(
           "ai",
-          `<p>이번 녹음을 다시 확인하지 못했어요.</p>`,
-          "AI 코치"
+          `<p>${escapeHtml(data.message || '서버에서 재분석을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')}</p>`,
+          "시스템 안내"
         );
         return;
       }
@@ -1181,7 +1176,7 @@
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error || `analyze ${res.status}`);
+        throw new Error(errBody.message || "서버에서 음성 분석을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }
       const data = await res.json();
       setModeBadge(data.providers);
@@ -1202,8 +1197,8 @@
     } catch (err) {
       console.warn(err);
       pendingAi.querySelector(".msg__body").innerHTML = `
-        <p>분석에 실패했습니다. 잠시 후 다시 시도해 주세요.</p>
-        <p class="msg__note">${escapeHtml(String(err.message || err))}</p>`;
+        <p>${escapeHtml(err.message && !/fetch|network|failed to/i.test(err.message) ? err.message : '서버에 연결하지 못했습니다. 평가를 중단했으니 잠시 후 다시 시도해 주세요.')}</p>`;
+      setMessageTime(pendingAi, 'ai', '시스템 안내', new Date().toISOString());
       setStatus("분석 실패");
     } finally {
       sending = false;

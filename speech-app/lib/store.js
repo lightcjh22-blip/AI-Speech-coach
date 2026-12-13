@@ -3,6 +3,7 @@
  */
 
 import fs from "node:fs/promises";
+import { storedAnalysisFailure } from "./analysisFailure.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -127,6 +128,7 @@ export async function appendTake(userId, take) {
     id: take.id || `take_${randomUUID().slice(0, 12)}`,
     createdAt: new Date().toISOString(),
     status: take.status || "complete",
+    pipelineError: take.pipelineError || null,
     situation: take.situation,
     practiceMode: take.practiceMode,
     job: take.job,
@@ -241,17 +243,21 @@ export async function rememberIssuedScript(userId, script) {
   if (!Array.isArray(user.issuedScripts)) user.issuedScripts = [];
   const record = {
     id: script.id,
-    issuedAt: new Date().toISOString(),
+    issuedAt: user.issuedScripts.find(item => item.id === script.id)?.issuedAt || new Date().toISOString(),
     situation: script.situation,
     mode: script.mode,
     question: script.question || "",
     answer: script.answer || "",
     practiceGoal: script.practiceGoal || null,
     strengthTargets: script.strengthTargets || null,
+    source: script.source || null, generationSource: script.generationSource || null,
+    corpus: script.corpus || null, aihubCaseId: script.aihubCaseId || null,
+    searchSource: script.searchSource || null, hypothetical: script.hypothetical || false,
+    commonPractice: script.commonPractice || false,
     replayOfTakeId: script.replayOfTakeId || null,
     jobTitle: script.jobTitle || script.job || null,
   };
-  user.issuedScripts = [record, ...user.issuedScripts.filter((item) => item.id !== script.id)].slice(0, 24);
+  user.issuedScripts = [record, ...user.issuedScripts.filter((item) => item.id !== script.id)];
   user.currentScriptId = script.id;
   await scheduleWrite();
   return record;
@@ -364,11 +370,12 @@ export async function listHistory(userId) {
     ),
     axes,
     speakingProfile: buildSpeakingProfile(user.takes || [], user.profile?.practiceMode),
+    scripts: user.issuedScripts || [],
     takes: (user.takes || []).map((t) => {
       const summary = summarizeTake(t);
       return {
         ...summary,
-        feedback: buildTakeFeedback(summary, {
+        feedback: summary.pipelineError ? null : buildTakeFeedback(summary, {
           restored: true,
           previousTakes: (user.takes || []).filter((row) => row.id !== t.id),
         }),
@@ -390,6 +397,7 @@ function summarizeTake(t) {
     replayOfTakeId: t.replayOfTakeId || null,
     scriptId: t.scriptId || null,
     status: t.status,
+    pipelineError: storedAnalysisFailure(t),
     situation: t.situation,
     practiceMode: t.practiceMode,
     jobTitle: t.jobTitle || t.job || null,

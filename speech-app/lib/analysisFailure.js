@@ -1,0 +1,49 @@
+import { pronunciationFailureCode } from './pronunciationStatus.js';
+
+const MESSAGES = {
+  audio: '서버에서 녹음 파일을 분석용 음성으로 변환하지 못했습니다.',
+  stt: '서버의 음성 인식 서비스에서 실제 녹음의 전사 결과를 받지 못했습니다.',
+  acoustics: '서버의 음향 분석을 완료하지 못했습니다.',
+  etri_authentication: '서버에 등록된 ETRI 인증 정보가 발음평가 서비스에서 승인되지 않았습니다.',
+  etri_missing_key: '서버에 ETRI 발음평가 연결 설정이 없습니다.',
+  etri_rate_limit: 'ETRI 발음평가 서비스의 요청 한도에 도달했습니다.',
+  etri_timeout: 'ETRI 발음평가 서비스의 응답 시간이 초과되었습니다.',
+  etri_connection: '서버가 ETRI 발음평가 서비스에 연결하지 못했습니다.',
+  etri: '서버가 ETRI 발음평가 결과를 정상적으로 받지 못했습니다.',
+  coach: '서버에서 코칭 결과를 정상적으로 생성하지 못했습니다.',
+  unknown: '서버에서 음성 분석을 완료하지 못했습니다.',
+};
+
+export function analysisFailure(code = 'unknown') {
+  const safeCode = Object.hasOwn(MESSAGES, code) ? code : code.startsWith('etri_') ? 'etri' : 'unknown';
+  return { code: safeCode, message: `${MESSAGES[safeCode]} 이번 녹음의 평가와 다음 연습 안내를 중단했습니다. 잠시 후 다시 시도해 주세요.` };
+}
+
+export class AnalysisError extends Error {
+  constructor(code) { super(analysisFailure(code).message); this.failure = analysisFailure(code); }
+}
+
+// Validate required stages only. Free answers intentionally do not use scripted ETRI.
+export function requireAnalysisStage(stage, result, practiceMode = 'read') {
+  let ok = false;
+  let code = stage;
+  if (stage === 'audio') ok = Boolean(result?.ok && result?.path);
+  if (stage === 'stt') ok = result?.mode === 'live' && result?.provider !== 'mock' && Boolean(result?.text?.trim());
+  if (stage === 'acoustics') ok = result?.valid === true;
+  if (stage === 'etri') {
+    ok = practiceMode === 'free' || (result?.status === 'valid' && Number.isFinite(result.rawScore) && result.rawScore >= 1 && result.rawScore <= 5);
+    code = `etri_${pronunciationFailureCode(result) || 'unavailable'}`;
+  }
+  if (stage === 'coach') ok = ['live','rules'].includes(result?.mode) && Boolean(result?.feedbackText?.trim());
+  if (!ok) throw new AnalysisError(code);
+}
+
+export function storedAnalysisFailure(take) {
+  if (take?.pipelineError) return analysisFailure(take.pipelineError.code);
+  if (take?.status === 'failed') return analysisFailure('unknown');
+  if (take?.transcriptIsMock || take?.sttProvider === 'mock') return analysisFailure('stt');
+  if (take?.practiceMode !== 'free' && take?.etri && take.etri.status !== 'valid') {
+    return analysisFailure(`etri_${pronunciationFailureCode(take.etri)}`);
+  }
+  return null;
+}

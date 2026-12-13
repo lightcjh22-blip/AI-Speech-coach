@@ -5,6 +5,7 @@
  */
 
 import express from "express";
+import { AnalysisError, analysisFailure, requireAnalysisStage, storedAnalysisFailure } from "./lib/analysisFailure.js";
 import multer from "multer";
 import { mountCorpusImport } from './lib/corpusImport.js';
 import path from "node:path";
@@ -75,7 +76,7 @@ import { userOwnsClipFilename } from "./lib/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8787;
-const ASSET_VERSION = "20261213n";
+const ASSET_VERSION = "20261213p";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
@@ -773,6 +774,8 @@ app.post(
   const sentAt = new Date().toISOString();
   const stages = {};
   const tAll = Date.now();
+  let failureRecord = null;
+  let activeStage = "audio";
 
   try {
     const prior = await getPriorContext(userId);
@@ -855,6 +858,10 @@ app.post(
     await fs.copyFile(uploaded.path, origDest);
     const fileBuf = await fs.readFile(uploaded.path);
     const contentHash = hashContent(fileBuf);
+    failureRecord = { id: takeId, status: 'failed', situation, practiceMode, question, scriptText,
+      scriptId: bound.scriptId || scriptId, practiceGoal, contentHash, sentAt,
+      originalExt: path.extname(uploaded.path), job, jobTitle: jobs.jobTitle || job };
+
 
     // ffmpeg mono WAV (no loudness normalize)
     const tWav = Date.now();
@@ -873,6 +880,9 @@ app.post(
       stages.wav.path = stableWav;
     }
 
+    failureRecord.wavPath = stages.wav.path || null;
+    requireAnalysisStage('audio', stages.wav);
+    activeStage = 'stt';
     const analysisPath = stages.wav.path || uploaded.path;
     const scriptHint =
       practiceMode === "free" ? question : scriptText || question;
@@ -897,7 +907,12 @@ app.post(
           stages: {},
         });
 
-    let stt = await sttPromise;
+    const [sttResult, acousticResult] = await Promise.allSettled([sttPromise, acPromise]);
+    if (sttResult.status !== 'fulfilled') throw new AnalysisError('stt');
+    let stt = sttResult.value;
+    requireAnalysisStage('stt', stt);
+    activeStage = 'acoustics';
+    if (acousticResult.status !== 'fulfilled') throw new AnalysisError('acoustics');
     stages.stt = {
       ok: Boolean(stt?.text),
       ms: Date.now() - tStt,
@@ -907,7 +922,7 @@ app.post(
     };
 
     // Re-run acoustics with transcript/words once STT done
-    let acoustics = await acPromise;
+    let acoustics = acousticResult.value;
     if (stages.wav.path && stt?.text) {
       acoustics = await measureRecording(stages.wav.path, {
         script: scriptText,
@@ -925,6 +940,7 @@ app.post(
       reason: acoustics.reason,
     };
 
+    requireAnalysisStage('acoustics', acoustics);
     const alignment = alignScript({
       script: scriptText,
       transcript: stt.text,
@@ -934,6 +950,7 @@ app.post(
     stages.align = { ok: true, ms: 0 };
 
     // ETRI — scripted only; never blocks local save
+    activeStage = "etri";
     const tEtri = Date.now();
     let etri = {
       status: "skipped",
@@ -950,6 +967,9 @@ app.post(
     stages.etri = { ok: etri.status === "valid", ms: Date.now() - tEtri, status: etri.status };
     console.info('[pronunciation]', JSON.stringify({ status: etri.status, code: pronunciationFailureCode(etri), ms: stages.etri.ms }));
 
+    failureRecord.etri = etri;
+    requireAnalysisStage('etri', etri, practiceMode);
+    activeStage = 'coach';
     // Impression compare — needs reviewed reference; hold if absent
     const impressionCompare = {
       status: "held",
@@ -1002,6 +1022,7 @@ app.post(
         mode: "fallback",
       };
     }
+    requireAnalysisStage("coach", coach);
     stages.coach = { ok: true, ms: Date.now() - tCoach, mode: coach.mode };
 
     let clips = [];
@@ -1151,8 +1172,18 @@ app.post(
       assetVersion: ASSET_VERSION,
     });
   } catch (err) {
-    console.error("[analyze]", err);
-    res.status(500).json({ error: "analyze failed", takeId });
+    const failure = err instanceof AnalysisError ? err.failure : analysisFailure(activeStage);
+    console.error('[analyze-failed]', JSON.stringify({ takeId, code: failure.code }));
+    let recordingSaved = false;
+    if (failureRecord) {
+      try {
+        await appendTake(userId, { ...failureRecord, pipelineError: failure,
+          repliedAt: new Date().toISOString(), stages: { ...stages, totalMs: Date.now() - tAll },
+          feedbackText: '', mode: 'failed' });
+        recordingSaved = true;
+      } catch { console.error('[analyze-failed] recording persistence failed'); }
+    }
+    res.status(503).json({ error: 'analysis_unavailable', ...failure, takeId, recordingSaved });
   } finally {
     await safeUnlink(uploaded.path);
   }
@@ -1175,6 +1206,8 @@ app.post(
       const take = await getTake(userId, takeId);
       if (!take) return res.status(404).json({ error: "take not found" });
 
+      const previousFailure = storedAnalysisFailure(take);
+      if (previousFailure) return res.status(503).json({ error: 'analysis_unavailable', ...previousFailure, takeId });
       const practiceMode = take.practiceMode || "read";
       const scriptText = take.scriptText || "";
       const genderGroup =
@@ -1241,6 +1274,7 @@ app.post(
         reason: acoustics.reason,
       };
 
+      requireAnalysisStage("acoustics", acoustics);
       const alignment = take.alignment || alignScript({
         script: scriptText,
         transcript: take.transcript || "",
@@ -1338,13 +1372,9 @@ app.post(
         providers: await providerStatusAsync(),
       });
     } catch (err) {
-      console.error("[reanalyze]", err);
-      res.status(500).json({
-        error: "reanalyze failed",
-        takeId,
-        failedAt: "unknown",
-        reason: String(err.message || err),
-      });
+      const failure = err instanceof AnalysisError ? err.failure : analysisFailure('acoustics');
+      console.error('[reanalyze-failed]', JSON.stringify({takeId,code:failure.code}));
+      res.status(503).json({ error: 'analysis_unavailable', ...failure, takeId });
     }
   }
 );
