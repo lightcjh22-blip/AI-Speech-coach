@@ -8,6 +8,24 @@ import { validateImpressionCoaching, coachingCandidates } from './impressionCoac
 
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.OPENAI_CHAT_MODEL || "gpt-4o-mini";
+const stringSchema={type:'string'};
+const arraySchema=items=>({type:'array',items});
+const objectSchema=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
+export function coachResponseFormat(input) {
+  if(input.currentImpression?.status!=='valid')return {type:'json_object'};
+  return {type:'json_schema',json_schema:{name:'speech_coaching',strict:true,schema:objectSchema({
+    feedbackText:stringSchema,habits:arraySchema(stringSchema),
+    clips:arraySchema(objectSchema({start:{type:'number'},end:{type:'number'},label:stringSchema,reason:stringSchema})),
+    impressionCoaching:objectSchema({
+      strengths:{...arraySchema(stringSchema),description:'최대 3개의 짧은 한국어 관찰'},
+      targetDifferences:{...arraySchema(stringSchema),description:'목표와 다른 점 최대 3개. 목표가 없으면 빈 배열.'},
+      recommendedAction:{...stringSchema,description:'다음 녹음에서 실천할 구체적 행동 하나. 500자 이내.'},
+      practiceSuggestion:{type:'string',enum:['same_script','next_script']},
+      exerciseId:{type:'string',enum:coachingCandidates(input.practiceMode).map(c=>c.id)},
+      evidenceQuotes:arraySchema(stringSchema),
+    }),
+  })}};
+}
 
 export function hasLiveLlm() {
   return Boolean(process.env.OPENAI_API_KEY?.trim());
@@ -102,7 +120,7 @@ ${prior || "(첫 세션)"}`;
     body: JSON.stringify({
       model: MODEL,
       temperature: 0.5,
-      response_format: { type: "json_object" },
+      response_format: coachResponseFormat(input),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

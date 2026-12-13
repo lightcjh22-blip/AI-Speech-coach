@@ -5,14 +5,22 @@ import os from 'node:os';
 import path from 'node:path';
 import {validateImpression,aggregateImpressions,verifiedQuoteSpan} from '../lib/listenerImpression.js';
 import {analyzeListener,callGeminiAudio,listenerErrorDiagnostic} from '../lib/geminiAudio.js';
-import {validateSemantics,validateImpressionCoaching,summarizeImpressions} from '../lib/impressionCoaching.js';
+import {validateSemantics,validateImpressionCoaching,summarizeImpressions,groundSemanticOffsets} from '../lib/impressionCoaching.js';
 import {requireAnalysisStage} from '../lib/analysisFailure.js';
 import {computeAxes} from '../lib/axes.js';
+import {coachResponseFormat} from '../lib/coach.js';
 
 const fixture=(labels=['친근한'])=>({schemaVersion:'1.0',status:'valid',quality:{speechPresent:true,sufficientEvidence:true,backgroundNoise:'low',audioDistortion:false,limitations:[]},voiceCharacteristics:[{label:'부드러운',observation:'첫 소리가 부드럽게 이어짐'}],speakingStyle:[],keywords:labels.map(label=>({label,category:'interpersonal',salience:'dominant',observation:'첫인사에서 말끝을 가볍게 올려 이어 말함',evidence:[{quote:'안녕하세요',region:'도입부',feature:'말끝을 가볍게 올림'}]})),takeSummary:'첫인사에서 말끝이 부드럽게 이어져 친근하게 들려요.',limitations:[],heldReason:null});
 test('provider diagnostics retain only allowlisted codes, never vendor request text',()=>{
   assert.deepEqual(listenerErrorDiagnostic({status:400,message:'API_KEY_INVALID api key not valid SECRET'}),{httpStatus:400,providerCode:'API_KEY_INVALID',diagnosticKind:'invalid_key'});
   assert.equal(JSON.stringify(listenerErrorDiagnostic({message:'private transcript SECRET'})).includes('SECRET'),false);
+});
+test('live impression coaching requires a nested response and available exercise IDs',()=>{
+  const format=coachResponseFormat({currentImpression:{status:'valid'},practiceMode:'read'});
+  assert.equal(format.json_schema.strict,true);
+  assert.ok(format.json_schema.schema.required.includes('impressionCoaching'));
+  assert.ok(format.json_schema.schema.properties.impressionCoaching.properties.exerciseId.enum.includes('pause_sentences'));
+  assert.equal(coachResponseFormat({}).type,'json_object');
 });
 const take=(i,labels=['친근한'])=>({id:`take_${i}`,contentHash:`hash_${i}`,createdAt:new Date(1700000000000+i*1000).toISOString(),status:'complete',practiceMode:'read',scriptText:'안녕하세요. 요청을 확인하겠습니다.',listenerImpression:{...validateImpression(fixture(labels)),analyzedAt:'2026-12-14',promptVersion:'1.0'}});
 
@@ -47,6 +55,13 @@ test('Gemini enabled failures block all axes; explicit disabled and free bypass 
   assert.throws(()=>requireAnalysisStage('gemini',{status:'held'}));
   assert.doesNotThrow(()=>requireAnalysisStage('gemini',{status:'disabled',reasonCode:'disabled_by_configuration'}));
   assert.equal(computeAxes([{...take(1),listenerRequired:true,listenerImpression:{status:'failed'},observations:{rate:{status:'valid',spokenSyllables:10}}}]).unlockedCount,0);
+});
+test('semantic grounding repairs only unique verbatim Korean phrases',()=>{
+  const text='먼저 듣고 정확히 안내하겠습니다.';
+  const x={speechIntent:'안내',coreMessage:'정확한 안내',emphasis:[{text:'정확히',startIndex:0,endIndex:3,priority:'primary',reason:'실행 방식',semanticRole:'방법',alternatives:[]}],pauses:[{beforeText:'듣고',afterText:'정확히',boundaryIndex:2,type:'transition',recommendation:'optional',reason:'행동 전환',alternativeBoundaries:[]}]};
+  const grounded=validateSemantics(groundSemanticOffsets(x,text),text);
+  assert.equal(grounded.emphasis[0].startIndex,6);assert.equal(grounded.pauses[0].boundaryIndex,5);
+  assert.throws(()=>validateSemantics(groundSemanticOffsets({...x,pauses:[],emphasis:[{...x.emphasis[0],text:'확인',startIndex:1,endIndex:3}]},'확인하고 확인하겠습니다.'),'확인하고 확인하겠습니다.'));
 });
 test('coaching stores actual target separately; summary signature reuses without calls',async()=>{
   const c=validateImpressionCoaching({strengths:['첫인사가 부드러워요.'],targetDifferences:['안내 경계를 더 나눠 보세요.'],recommendedAction:'확인하고 뒤에서 잠깐 쉬어 보세요.',practiceSuggestion:'same_script',exerciseId:'pause_actions',evidenceQuotes:['확인하고']},{targetImpression:'차분하게',practiceMode:'read',words:[],durationSec:2});
