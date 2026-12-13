@@ -1,4 +1,5 @@
 import { analyzeListener, geminiEnabled, clearListenerCache } from './lib/geminiAudio.js';
+import {safeListenerDiagnostic,logRecentListenerFailures} from './lib/listenerDiagnostics.js';
 import { aggregateImpressions, eligibleNarration } from './lib/listenerImpression.js';
 import { analyzeSemantics, summarizeImpressions, impressionComparison } from './lib/impressionCoaching.js';
 /**
@@ -86,6 +87,7 @@ const activeUploads = new Set();
 const ASSET_VERSION = "20261214g";
 /** Runtime data — local ./data, or /tmp on Grok Build / Vercel. Never statically served. */
 const DATA_DIR = resolveDataDir();
+if(process.env.NODE_ENV==='production'&&geminiEnabled()) void logRecentListenerFailures();
 const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const WAV_DIR = path.join(DATA_DIR, "wav");
 const CLIPS_DIR = path.join(DATA_DIR, "clips");
@@ -1262,6 +1264,7 @@ app.post(
     let recordingSaved = false;
     if (failureRecord) {
       if(listenerPromise) failureRecord.listenerImpression=await listenerPromise;
+      if(failure.code==='gemini') console.error('[gemini-failed]',JSON.stringify(safeListenerDiagnostic(failureRecord.listenerImpression)));
       try {
         await appendTake(userId, { ...failureRecord, pipelineError: failure,
           repliedAt: new Date().toISOString(), stages: { ...stages, totalMs: Date.now() - tAll },

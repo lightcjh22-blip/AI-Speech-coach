@@ -10,11 +10,17 @@ import {requireAnalysisStage} from '../lib/analysisFailure.js';
 import {computeAxes} from '../lib/axes.js';
 import {coachResponseFormat} from '../lib/coach.js';
 import {applyRecommendation} from '../lib/personalizedPractice.js';
+import {safeListenerDiagnostic,summarizeListenerFailures} from '../lib/listenerDiagnostics.js';
 
 const fixture=(labels=['친근한'])=>({schemaVersion:'1.0',status:'valid',quality:{speechPresent:true,sufficientEvidence:true,backgroundNoise:'low',audioDistortion:false,limitations:[]},voiceCharacteristics:[{label:'부드러운',observation:'첫 소리가 부드럽게 이어짐'}],speakingStyle:[],keywords:labels.map(label=>({label,category:'interpersonal',salience:'dominant',observation:'첫인사에서 말끝을 가볍게 올려 이어 말함',evidence:[{quote:'안녕하세요',region:'도입부',feature:'말끝을 가볍게 올림'}]})),takeSummary:'첫인사에서 말끝이 부드럽게 이어져 친근하게 들려요.',limitations:[],heldReason:null});
 test('provider diagnostics retain only allowlisted codes, never vendor request text',()=>{
   assert.deepEqual(listenerErrorDiagnostic({status:400,message:'API_KEY_INVALID api key not valid SECRET'}),{httpStatus:400,providerCode:'API_KEY_INVALID',diagnosticKind:'invalid_key'});
   assert.equal(JSON.stringify(listenerErrorDiagnostic({message:'private transcript SECRET'})).includes('SECRET'),false);
+});
+test('operational diagnostics aggregate failure codes without private content',()=>{
+  const now=Date.now(),record={createdAt:new Date(now-1000).toISOString(),pipelineError:{code:'gemini'},listenerImpression:{status:'failed',reasonCode:'timeout',heldReason:'SECRET',elapsedMs:20000}};
+  assert.deepEqual(summarizeListenerFailures([record,record,{...record,createdAt:'2001-01-01'}],now),[{status:'failed',reason:'timeout',httpStatus:null,count:2}]);
+  assert.equal(JSON.stringify(safeListenerDiagnostic({...record.listenerImpression,reasonCode:'SECRET'})).includes('SECRET'),false);
 });
 test('live impression coaching requires a nested response and available exercise IDs',()=>{
   const format=coachResponseFormat({currentImpression:{status:'valid'},practiceMode:'read'});
