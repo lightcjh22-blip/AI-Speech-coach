@@ -666,7 +666,10 @@
 
   function showSpeakingProfile() {
     if(recording || sending) { setStatus('녹음과 분석을 마친 뒤 프로필을 열어 주세요.'); return; }
+    if(!speakingProfile) { setStatus('프로필을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.'); return; }
+    stopTakePlayback();
     profileReturnFocus = document.activeElement;
+    document.getElementById('profile-axis-detail').textContent = '항목을 누르면 관찰 기준과 근거를 볼 수 있어요. 열린 항목은 누적 기록 기준이며, 차트는 최근 최대 10건의 근거 수예요.';
     profileContent.innerHTML = renderSpeakingProfile(speakingProfile);
     const count = speakingProfile?.recordingCount || 0;
     const latest = speakingProfile?.updatedAt;
